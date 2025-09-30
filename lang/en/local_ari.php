@@ -11,4 +11,12 @@
 
     $string['pluginname'] = "ari";
 
+    $string['learnermodelinspector'] = 'Learner Model Inspector';
+    $string['selectcourse'] = 'Select Course:';
+    $string['fetchusers'] = 'Fetch Users';
+    $string['filterbyperiod'] = 'Filter be semester';
+    $string['selectuser'] = 'Select students';
+    $string['nofilter'] = 'No semester choosen';
+    $string['fetchuserdata'] = 'Request student data';
+
 ?>

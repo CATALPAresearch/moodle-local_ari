@@ -1,219 +1,247 @@
 <?php
+/**
+ * Learner Model Inspector - View and analyze learner data
+ *
+ * @package    local_ari
+ * @copyright  2025 Your Organization
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 
-require('../../config.php');
-require_once('lib.php');
+require_once('../../config.php');
+require_once($CFG->dirroot . '/local/ari/lib.php');
+
+// Security: Require login
 require_login();
 
-$title = get_string('pluginname', 'local_ari') . ": Learner Model Inspector";
-$PAGE->set_url($CFG->wwwroot . '/local/ari/learner-model-inspector.php');
-$PAGE->set_context(context_system::instance());
+// Check capability
+$context = context_system::instance();
+require_capability('moodle/analytics:managemodels', $context);
 
-
-
-$systemContent = context_system::instance();
-require_capability('moodle/analytics:managemodels', $systemContent);
+// Set up page
+$PAGE->set_url(new moodle_url('/local/ari/learner-model-inspector.php'));
+$PAGE->set_context($context);
 $PAGE->set_pagelayout('standard');
-$PAGE->set_title("Adaptation Rule Dashboard");
-$PAGE->set_heading("Adaptation Rule Interface");
+$PAGE->set_title(get_string('pluginname', 'local_ari') . ': ' . get_string('learnermodelinspector', 'local_ari'));
+$PAGE->set_heading(get_string('adaptationruleinterface', 'local_ari'));
+
+// Add JavaScript module (if needed)
+// $PAGE->requires->js_call_amd('local_ari/learner_model', 'init');
+
 echo $OUTPUT->header();
 
-//$PAGE->requires->js_call_amd('local_ari/app-lazy', 'init');
+// Navigation tabs
+echo html_writer::start_tag('ul', ['class' => 'nav nav-pills mt-1 mb-3']);
 
-
-echo '
-<ul class="nav nav-pills mt-1 mb-3">
-  <li class="nav-item">
-    <a class="nav-link" aria-current="page" href="index.php">Adaptation Rule Dashboard</a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link active" href="learner-model.php">Learner Model</a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link" href="content-model.php">Content Model</a>
-  </li>
-  <li hidden class="nav-item">
-    <a class="nav-link disabled" href="" tabindex="-1" aria-disabled="true">Disabled</a>
-  </li>
-</ul>
-';
-
-echo    "<style>
-            th {border: 1px solid #dddddd;
-                padding: 4px;}
-            td {border: 1px solid #dddddd;
-                padding: 4px;}
-            .arrayInTableStyle {
-                max-height: 4em;
-                overflow: auto;
-            }
-            .activityDescription {
-            }
-        </style";
-
-echo "
-<strong>How the learner model is created</strong>
-<ol>
-    <li>...</li>
-    <li>...</li>
-    <li>...</li>
-</ol>
-";
-
-echo "<script>
-                function fetchUsers(){
-                    var cID = document.getElementById('courseSelect').value;
-
-                    var xmlhttp = new XMLHttpRequest();
-                    xmlhttp.onreadystatechange = function() {
-                        if (this.readyState == 4 && this.status == 200) {
-                            var users = Object.values(JSON.parse(this.responseText));
-                            var userSelect = document.getElementById('userSelect');
-                            while (userSelect.length > 0){
-                                userSelect.remove(userSelect.length - 1);
-                            }
-                            for (let user of users){
-                                let newOption = document.createElement('option');
-                                if (!user.username) user.username = 'Unknown';
-                                newOption.text = user.userid + ': ' + user.username;
-                                newOption.value = user.userid;
-                                userSelect.add(newOption);
-                            }
-                            
-                        }
-                    };
-                    xmlhttp.open('GET', 'getusers.php?cID=' + cID, true);
-                    xmlhttp.send();
-                }
-
-                function fetchUserData(){
-                    let cID = document.getElementById('courseSelect').value;
-                    let userID = document.getElementById('userSelect').value;
-                    let timePeriod = document.getElementById('periodSelect').value;
-
-
-                    var xmlhttp = new XMLHttpRequest();
-                    xmlhttp.onreadystatechange = function() {
-                        if (this.readyState == 4 && this.status == 200) {
-                            var userData = this.responseText;
-                            document.getElementById('mainContent').innerHTML = userData;
-
-                        }
-                    };
-                    xmlhttp.open('GET', 'getUserData.php?uID=' + userID + '&cID=' + cID + '&tperiod=' + timePeriod, true);
-                    xmlhttp.send();
-
-                }
-
-</script>";
-
-global $USER, $PAGE, $DB, $CFG;
-
-
-$actionview = "viewed";
-$target = "course";
-// select course
-$courses = [
-    2 => "Kurstitel2",
-    3 => "Kurstitel3"
+$tabs = [
+    ['url' => 'index.php', 'label' => 'Adaptation Rule Dashboard', 'active' => false],
+    ['url' => 'learner-model.php', 'label' => 'Learner Model', 'active' => true],
+    ['url' => 'content-model.php', 'label' => 'Content Model', 'active' => false],
 ];
 
-$course_id = 2;
-// select user TODO query users from db once course is selected
-$user_id = 1019;
-
-// select activities to be considered
-$selected_course_activities = [
-    'mod_longpage',
-    'mod_page',
-    'mod_assign',
-    'mod_safran'
-];
-
-
-$query_courseID = "
-SELECT DISTINCT
-    id,
-    fullname
-FROM {course}
-ORDER BY id ASC";
-
-
-$records_courseIDs = $DB->get_records_sql($query_courseID);
-
-
-$courses = [];
-
-
-foreach ($records_courseIDs as $singleRecord) {
-    $courses[$singleRecord->id] = $singleRecord->fullname;
+foreach ($tabs as $tab) {
+    $class = $tab['active'] ? 'nav-link active' : 'nav-link';
+    echo html_writer::start_tag('li', ['class' => 'nav-item']);
+    echo html_writer::link(
+        new moodle_url('/local/ari/' . $tab['url']),
+        $tab['label'],
+        ['class' => $class, 'aria-current' => $tab['active'] ? 'page' : null]
+    );
+    echo html_writer::end_tag('li');
 }
 
+echo html_writer::end_tag('ul');
 
+// Add CSS
+echo html_writer::tag('style', "
+    .learner-model-container {
+        margin-top: 20px;
+    }
+    .learner-model-table th,
+    .learner-model-table td {
+        border: 1px solid #dddddd;
+        padding: 8px;
+    }
+    .learner-model-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    .array-in-table {
+        max-height: 4em;
+        overflow: auto;
+    }
+    .filter-section {
+        margin-bottom: 15px;
+    }
+    .filter-section label {
+        display: block;
+        font-weight: bold;
+        margin-bottom: 5px;
+    }
+    .filter-section select {
+        width: 100%;
+        max-width: 400px;
+        padding: 5px;
+    }
+    .filter-section button {
+        margin-left:4px;
+        padding: 2px 4px;
+    }
+    #mainContent {
+        margin-top: 20px;
+    }
+");
 
+// Get courses from database
+$courses = $DB->get_records_sql("
+    SELECT DISTINCT id, fullname
+    FROM {course}
+    WHERE id > 1
+    ORDER BY fullname ASC
+");
+
+// Time periods
 $periods = [
-    "SS18",
-    "WS18",
-    "SS19",
-    "WS19",
-    "SS20",
-    "WS20",
-    "SS21",
-    "WS21",
-    "SS22",
-    "WS22",
-    "SS23",
-    "WS23"
+    'SS18', 'WS18', 
+    'SS19', 'WS19', 
+    'SS20', 'WS20',
+    'SS21', 'WS21', 
+    'SS22', 'WS22', 
+    'SS23', 'WS23',
+    'SS24', 'WS24',
+    'SS25', 'WS25',
+    'SS26', 'WS26'
 ];
 
+// Build the interface
+echo html_writer::start_div('learner-model-container');
 
-
-
-
-
-
-echo "<strong>Course Activities</strong><br>";
-
-echo "<div><strong>Select Course:</strong></div>";
-
-
-echo "<select id='courseSelect'>";
-
-foreach ($courses as $key => $singleCourse) {
-    echo "<option value =" . $key . ">" . $key . ": " . $singleCourse . "</option>";
+// Course selection
+echo html_writer::start_div('filter-section');
+echo html_writer::tag('label', get_string('selectcourse', 'local_ari'), ['for' => 'courseSelect']);
+echo html_writer::start_tag('select', ['id' => 'courseSelect', 'class' => 'form-select']);
+echo html_writer::tag('option', get_string('choosedots'), ['value' => '']);
+foreach ($courses as $course) {
+    echo html_writer::tag('option', 
+        format_string($course->fullname) . ' (ID: ' . $course->id . ')', 
+        ['value' => $course->id]
+    );
 }
+echo html_writer::end_tag('select');
+echo html_writer::tag('button', 
+    get_string('fetchusers', 'local_ari'), 
+    ['id' => 'fetchUsers', 'class' => 'btn btn-primary', 'onclick' => 'fetchUsers()']
+);
+echo html_writer::end_div();
 
-echo "</select>";
-
-echo "<button id='fetchUsers' onclick='fetchUsers()'>FetchUsers</button>";
-
-
-
-
-echo "<div><strong>Filter by period:</strong></div>";
-
-echo "<select id='periodSelect'>";
-echo "<option value='none'>No Filter </option>";
-foreach ($periods as $key => $singleEntry) {
-    echo "<option value =" . $key . ">" . $singleEntry . "</option>";
+// Period filter
+echo html_writer::start_div('filter-section');
+echo html_writer::tag('label', get_string('filterbyperiod', 'local_ari'), ['for' => 'periodSelect']);
+echo html_writer::start_tag('select', ['id' => 'periodSelect', 'class' => 'form-select']);
+echo html_writer::tag('option', get_string('nofilter', 'local_ari'), ['value' => 'none']);
+foreach ($periods as $key => $period) {
+    echo html_writer::tag('option', $period, ['value' => $key]);
 }
+echo html_writer::end_tag('select');
+echo html_writer::end_div();
 
+// User selection
+echo html_writer::start_div('filter-section');
+echo html_writer::tag('label', get_string('selectuser', 'local_ari'), ['for' => 'userSelect']);
+echo html_writer::tag('select', '', ['id' => 'userSelect', 'class' => 'form-select']);
+echo html_writer::tag('button', 
+    get_string('fetchuserdata', 'local_ari'), 
+    ['id' => 'fetchUserData', 'class' => 'btn btn-success', 'onclick' => 'fetchUserData()']
+);
+echo html_writer::end_div();
 
-echo "</select>";
+// Main content area
+echo html_writer::div('', '', ['id' => 'mainContent']);
 
+echo html_writer::end_div();
 
-echo "<div><strong>Select Users:</strong></div>";
+// JavaScript
+$js = <<<JS
+require(['jquery'], function($) {
+    
+    window.fetchUsers = function() {
+        const courseId = $('#courseSelect').val();
+        
+        if (!courseId) {
+            alert('Please select a course first');
+            return;
+        }
+        
+        $('#fetchUsers').prop('disabled', true).text('Loading...');
+        
+        $.ajax({
+            url: 'getusers.php',
+            method: 'GET',
+            data: { cID: courseId },
+            dataType: 'json',
+            success: function(response) {
+                const userSelect = $('#userSelect');
+                userSelect.empty();
+                
+                userSelect.append($('<option>', {
+                    value: '',
+                    text: 'Choose a user...'
+                }));
+                
+                const users = Object.values(response);
+                users.forEach(function(user) {
+                    const username = user.username || 'Unknown';
+                    userSelect.append($('<option>', {
+                        value: user.userid,
+                        text: user.userid + ': ' + username
+                    }));
+                });
+                
+                $('#fetchUsers').prop('disabled', false).text('Fetch Users');
+            },
+            error: function(xhr, status, error) {
+                console.error('Error fetching users:', error);
+                alert('Failed to fetch users. Please try again.');
+                $('#fetchUsers').prop('disabled', false).text('Fetch Users');
+            }
+        });
+    };
+    
+    window.fetchUserData = function() {
+        const courseId = $('#courseSelect').val();
+        const userId = $('#userSelect').val();
+        const timePeriod = $('#periodSelect').val();
+        
+        if (!courseId || !userId) {
+            alert('Please select both a course and a user');
+            return;
+        }
+        
+        $('#fetchUserData').prop('disabled', true).text('Loading...');
+        $('#mainContent').html('<div class="alert alert-info">Loading user data...</div>');
+        
+        $.ajax({
+            url: 'getUserData.php',
+            method: 'GET',
+            data: {
+                uID: userId,
+                cID: courseId,
+                tperiod: timePeriod
+            },
+            success: function(response) {
+                $('#mainContent').html(response);
+                $('#fetchUserData').prop('disabled', false).text('Fetch User Data');
+            },
+            error: function(xhr, status, error) {
+                console.error('Error fetching user data:', error);
+                $('#mainContent').html('<div class="alert alert-danger">Failed to load user data. Please try again.</div>');
+                $('#fetchUserData').prop('disabled', false).text('Fetch User Data');
+            }
+        });
+    };
+    
+});
+JS;
 
-echo "<select id='userSelect'>";
-
-echo "</select>";
-
-echo "<button id='fetchUserData' onclick='fetchUserData()'>FetchUserData</button>";
-
-
-
-echo "<div id='mainContent'></div>";
-
-
-
+echo html_writer::script($js);
 
 echo $OUTPUT->footer();
