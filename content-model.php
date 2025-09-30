@@ -7,12 +7,28 @@ require_login();
 $title = get_string('pluginname', 'local_ari') . ": Content Model";
 $PAGE->set_url($CFG->wwwroot.'/local/ari/content-model.php');
 $PAGE->set_context(context_system::instance());
-$PAGE->set_title($title);
-$PAGE->set_heading($title);
-//$PAGE->requires->js_call_amd('local_ari/app-lazy', 'init');
-
-
+$PAGE->set_pagelayout('standard');
+$PAGE->set_title("Adaptation Rule Dashboard");
+$PAGE->set_heading("Adaptation Rule Interface");
 echo $OUTPUT->header();
+
+
+echo '
+<ul class="nav nav-pills mt-1 mb-3">
+  <li class="nav-item">
+    <a class="nav-link" aria-current="page" href="index.php">Adaptation Rule Dashboard</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="learner-model.php">Learner Model</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link active" href="content-model.php">Content Model</a>
+  </li>
+  <li hidden class="nav-item">
+    <a class="nav-link disabled" href="" tabindex="-1" aria-disabled="true">Disabled</a>
+  </li>
+</ul>
+';
 
 echo "<h3>Content Model</h3>";
 echo "

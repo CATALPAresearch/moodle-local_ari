@@ -10,10 +10,9 @@ global $USER, $PAGE, $DB, $CFG;
 $PAGE->set_context($context);
 $PAGE->set_url($CFG->wwwroot . '/local/ari/index.php');
 require_login();
-// $PAGE->set_pagelayout('course');
 $PAGE->set_pagelayout('standard');
 $PAGE->set_title("Adaptation Rule Dashboard");
-$PAGE->set_heading("Adaptation Rule Dashboard");
+$PAGE->set_heading("Adaptation Rule Interface");
 echo $OUTPUT->header();
 
 global $DB, $USER;
@@ -21,6 +20,23 @@ $message = '';
 
 $PAGE->requires->js_call_amd('local_ari/app-lazy', 'initAdaptationDashboard');
 
+
+echo '
+<ul class="nav nav-pills mt-1 mb-3">
+  <li class="nav-item">
+    <a class="nav-link active" aria-current="page" href="index.php">Adaptation Rule Dashboard</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="learner-model.php">Learner Model</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="content-model.php">Content Model</a>
+  </li>
+  <li hidden class="nav-item">
+    <a class="nav-link disabled" href="" tabindex="-1" aria-disabled="true">Disabled</a>
+  </li>
+</ul>
+';
 
 echo <<<'EOT'
 <div id="adaptationDashboardApp"></div>
