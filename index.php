@@ -38,6 +38,7 @@ echo '
 </ul>
 ';
 
+echo "<br>";
 echo <<<'EOT'
 <div id="adaptationDashboardApp"></div>
 EOT;

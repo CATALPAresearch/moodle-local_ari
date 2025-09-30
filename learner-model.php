@@ -18,14 +18,11 @@ $context = context_system::instance();
 require_capability('moodle/analytics:managemodels', $context);
 
 // Set up page
-$PAGE->set_url(new moodle_url('/local/ari/learner-model-inspector.php'));
+$PAGE->set_url(new moodle_url('/local/ari/learner-model.php'));
 $PAGE->set_context($context);
 $PAGE->set_pagelayout('standard');
 $PAGE->set_title(get_string('pluginname', 'local_ari') . ': ' . get_string('learnermodelinspector', 'local_ari'));
-$PAGE->set_heading(get_string('adaptationruleinterface', 'local_ari'));
-
-// Add JavaScript module (if needed)
-// $PAGE->requires->js_call_amd('local_ari/learner_model', 'init');
+$PAGE->set_heading('Adaptation Rule Interface');
 
 echo $OUTPUT->header();
 
@@ -83,7 +80,7 @@ echo html_writer::tag('style', "
         padding: 5px;
     }
     .filter-section button {
-        margin-left:4px;
+        margin-left: 4px;
         padding: 2px 4px;
     }
     #mainContent {
@@ -101,15 +98,8 @@ $courses = $DB->get_records_sql("
 
 // Time periods
 $periods = [
-    'SS18', 'WS18', 
-    'SS19', 'WS19', 
-    'SS20', 'WS20',
-    'SS21', 'WS21', 
-    'SS22', 'WS22', 
-    'SS23', 'WS23',
-    'SS24', 'WS24',
-    'SS25', 'WS25',
-    'SS26', 'WS26'
+    'SS18', 'WS18', 'SS19', 'WS19', 'SS20', 'WS20',
+    'SS21', 'WS21', 'SS22', 'WS22', 'SS23', 'WS23'
 ];
 
 // Build the interface
@@ -129,7 +119,7 @@ foreach ($courses as $course) {
 echo html_writer::end_tag('select');
 echo html_writer::tag('button', 
     get_string('fetchusers', 'local_ari'), 
-    ['id' => 'fetchUsers', 'class' => 'btn btn-primary', 'onclick' => 'fetchUsers()']
+    ['id' => 'fetchUsers', 'class' => 'btn btn-primary']
 );
 echo html_writer::end_div();
 
@@ -150,7 +140,7 @@ echo html_writer::tag('label', get_string('selectuser', 'local_ari'), ['for' => 
 echo html_writer::tag('select', '', ['id' => 'userSelect', 'class' => 'form-select']);
 echo html_writer::tag('button', 
     get_string('fetchuserdata', 'local_ari'), 
-    ['id' => 'fetchUserData', 'class' => 'btn btn-success', 'onclick' => 'fetchUserData()']
+    ['id' => 'fetchUserData', 'class' => 'btn btn-success']
 );
 echo html_writer::end_div();
 
@@ -159,89 +149,88 @@ echo html_writer::div('', '', ['id' => 'mainContent']);
 
 echo html_writer::end_div();
 
-// JavaScript
-$js = <<<JS
+// Load jQuery and initialize handlers
+$PAGE->requires->js_amd_inline("
 require(['jquery'], function($) {
-    
-    window.fetchUsers = function() {
-        const courseId = $('#courseSelect').val();
-        
-        if (!courseId) {
-            alert('Please select a course first');
-            return;
-        }
-        
-        $('#fetchUsers').prop('disabled', true).text('Loading...');
-        
-        $.ajax({
-            url: 'getusers.php',
-            method: 'GET',
-            data: { cID: courseId },
-            dataType: 'json',
-            success: function(response) {
-                const userSelect = $('#userSelect');
-                userSelect.empty();
-                
-                userSelect.append($('<option>', {
-                    value: '',
-                    text: 'Choose a user...'
-                }));
-                
-                const users = Object.values(response);
-                users.forEach(function(user) {
-                    const username = user.username || 'Unknown';
+    $(document).ready(function() {
+        $('#fetchUsers').on('click', function() {
+            const courseId = $('#courseSelect').val();
+            
+            if (!courseId) {
+                alert('Please select a course first');
+                return;
+            }
+            
+            $('#fetchUsers').prop('disabled', true).text('Loading...');
+            
+            $.ajax({
+                url: 'get_users.php',
+                method: 'GET',
+                data: { cID: courseId },
+                dataType: 'json',
+                success: function(response) {
+                    const userSelect = $('#userSelect');
+                    userSelect.empty();
+                    
                     userSelect.append($('<option>', {
-                        value: user.userid,
-                        text: user.userid + ': ' + username
+                        value: '',
+                        text: 'Choose a user...'
                     }));
-                });
-                
-                $('#fetchUsers').prop('disabled', false).text('Fetch Users');
-            },
-            error: function(xhr, status, error) {
-                console.error('Error fetching users:', error);
-                alert('Failed to fetch users. Please try again.');
-                $('#fetchUsers').prop('disabled', false).text('Fetch Users');
-            }
+                    
+                    const users = Object.values(response);
+                    users.forEach(function(user) {
+                        const username = user.username || 'Unknown';
+                        userSelect.append($('<option>', {
+                            value: user.userid,
+                            text: user.userid + ': ' + username
+                        }));
+                    });
+                    
+                    $('#fetchUsers').prop('disabled', false).text('Fetch Users');
+                },
+                error: function(xhr, status, error) {
+                    console.error('Error fetching users:', error);
+                    alert('Failed to fetch users. Please try again.');
+                    $('#fetchUsers').prop('disabled', false).text('Fetch Users');
+                }
+            });
         });
-    };
-    
-    window.fetchUserData = function() {
-        const courseId = $('#courseSelect').val();
-        const userId = $('#userSelect').val();
-        const timePeriod = $('#periodSelect').val();
         
-        if (!courseId || !userId) {
-            alert('Please select both a course and a user');
-            return;
-        }
-        
-        $('#fetchUserData').prop('disabled', true).text('Loading...');
-        $('#mainContent').html('<div class="alert alert-info">Loading user data...</div>');
-        
-        $.ajax({
-            url: 'getUserData.php',
-            method: 'GET',
-            data: {
-                uID: userId,
-                cID: courseId,
-                tperiod: timePeriod
-            },
-            success: function(response) {
-                $('#mainContent').html(response);
-                $('#fetchUserData').prop('disabled', false).text('Fetch User Data');
-            },
-            error: function(xhr, status, error) {
-                console.error('Error fetching user data:', error);
-                $('#mainContent').html('<div class="alert alert-danger">Failed to load user data. Please try again.</div>');
-                $('#fetchUserData').prop('disabled', false).text('Fetch User Data');
+        $('#fetchUserData').on('click', function() {
+            const courseId = $('#courseSelect').val();
+            const userId = $('#userSelect').val();
+            const timePeriod = $('#periodSelect').val();
+            
+            if (!courseId || !userId) {
+                alert('Please select both a course and a user');
+                return;
             }
+            
+            $('#fetchUserData').prop('disabled', true).text('Loading...');
+            $('#mainContent').html('<div class=\"alert alert-info\">Loading user data...</div>');
+            
+            $.ajax({
+                url: 'get_user_data.php',
+                method: 'GET',
+                data: {
+                    uID: userId,
+                    cID: courseId,
+                    tperiod: timePeriod
+                },
+                success: function(response) {
+                    $('#mainContent').html(response);
+                    $('#fetchUserData').prop('disabled', false).text('Fetch User Data');
+                },
+                error: function(xhr, status, error) {
+                    console.error('Error fetching user data:', error);
+                    $('#mainContent').html('<div class=\"alert alert-danger\">Failed to load user data. Please try again.</div>');
+                    $('#fetchUserData').prop('disabled', false).text('Fetch User Data');
+                }
+            });
         });
-    };
-    
+    });
 });
-JS;
+");
 
-echo html_writer::script($js);
 
 echo $OUTPUT->footer();

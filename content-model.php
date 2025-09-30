@@ -30,37 +30,45 @@ echo '
 </ul>
 ';
 
-echo "<h3>Content Model</h3>";
-echo "
-<strong>How is the content model for a course created?</strong>
-<ol>
-    <li>All text content from the activity plugins mod_page, mod_longpage, mod_assign, and mod_quiz are extracted. The text sections from mod_page and mod_longpage are split up at the H3 headings.</li>
-    <li>For every instance of an activity plugin (and text sections) keywords are computed using Python Rake. This step is performed in the university-api backend.</li>
-    <li>The resulting keywords are stored in the Moodle database</li>
-</ol>
-<strong>How is the content model used?</strong>
-<ul>
-    <li>Find similare instances of activity plugins: ...</li>
-    <li>...</li>
-</ul>
-<strong>What are the limitations of this approach?</strong>
-<ul>
-    <li>Semantical meaning: ...</li>
-    <li>Mixed language: ...</li>
-</ul>
-";
+
+echo '
+<h3 class="d-inline-flex gap-1">
+Visualise Keywords
+  <a class="btn btn-link" data-bs-toggle="collapse" href="#collapseExample" role="button" aria-expanded="false" aria-controls="collapseExample">
+    <i class="fa fa-question"></i>
+  </a>
+</h3>
+<div class="collapse" id="collapseExample">
+  <div class="card card-body">
+    <strong>How is the content model for a course created?</strong>
+    <ol>
+        <li>All text content from the activity plugins mod_page, mod_longpage, mod_assign, and mod_quiz are extracted. The text sections from mod_page and mod_longpage are split up at the H3 headings.</li>
+        <li>For every instance of an activity plugin (and text sections) keywords are computed using Python Rake. This step is performed in the university-api backend.</li>
+        <li>The resulting keywords are stored in the Moodle database</li>
+    </ol>
+    <strong>How is the content model used?</strong>
+    <ul>
+        <li>Finding similare instances of a course activity that could be recommended to the learner</li>
+        <li>...</li>
+    </ul>
+    <strong>What are the limitations of this approach?</strong>
+    <ul>
+        <li>Semantical meaning: ...</li>
+        <li>Mixed language: The applied keyword extraction method does not consider any semantics of the keywords.</li>
+    </ul>
+  </div>
+</div>
+<br>';
 
 global $USER, $PAGE, $DB, $CFG;
 
 /*
 TODO: Enable teachers to edit the keywords of their course
 */
-echo "<h3>[TBA keyword editing]</h3>";
-echo "...";
-/**
- * Visualize Keywords, e.g. as a tag cloud using D3.js
- */
-echo "<h3>Visualise Keywords</h3>";
+//echo "<h3>[TBA keyword editing]</h3>";
+//echo "...";
+
+
 $query = "
 SELECT DISTINCT
     a2.id,
@@ -87,11 +95,12 @@ WHERE
 ORDER BY aa1.document_frequency, a2.document_frequency DESC
 LIMIT 5
 ;";
+
 $records = $DB->get_records_sql($query, array("course_id"=>2, "url_id"=>224,));   
-    echo 'res: ' . count($records) .' instances <br>';
-    foreach($records as $record){    
-        echo $record->search_term . ' - freq1=' . $record->freq1 . ' - freq2=' . $record->freq2 .'<br>';
-    }
+echo 'Result:' . count($records) .' keywords found <br>';
+foreach($records as $record){    
+    echo $record->search_term . ' - freq1=' . $record->freq1 . ' - freq2=' . $record->freq2 .'<br>';
+}
 
 
 /*echo <<<'EOT'
