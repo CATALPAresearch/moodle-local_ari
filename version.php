@@ -12,7 +12,7 @@
 defined('MOODLE_INTERNAL') || die();
     
 $plugin->component = 'local_ari';
-$plugin->version =  2025093014;
+$plugin->version =  2025100122;
 $plugin->requires = 2020050500;    
 
 ?>

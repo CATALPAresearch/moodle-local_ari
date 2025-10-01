@@ -18,5 +18,6 @@
     $string['selectuser'] = 'Select students';
     $string['nofilter'] = 'No semester choosen';
     $string['fetchuserdata'] = 'Request student data';
+    $string['learnermodeltask'] = 'Process learner model data';
 
 ?>
