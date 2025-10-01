@@ -1,72 +1,81 @@
 <?php
-
-
 /**
- * LearnerModelOutput
- * @param $activity_array
- * @param $elapsedTime
+ * LearnerModelOutput - Handles output formatting for learner model data 
+ *
+ * @package    moodle-local_ari
+ * @copyright  2025 CATALPA, Niels Seidel, niels.seidel@fernuni-hagen.de
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-class LearnerModelOutput{
-    
-    public $activity_array = [];
-    public $elapsedTime = 0;
+
+class LearnerModelOutput {
+    private $activity_array = [];
+    private $elapsedTime = 0;
 
     function __construct($activity_array, $elapsedTime) {
         $this->activity_array = $activity_array;
         $this->elapsedTime = $elapsedTime;
-
-        $output_format = $this->validate_output_format();
-
-        switch($output_format){
-            case 'json':
-                $this->generate_json_output();
-                break;
+        
+        $format = $this->get_output_format();
+        
+        switch($format) {
             case 'html':
                 $this->generate_html_output();
                 break;
+            case 'json':
+            default:
+                $this->generate_json_output();
+                break;
         }
     }
 
-    function validate_output_format(){
-        $output_format = 'json'; # default
-        $accepted_output_formats = ['json', 'html', 'debug'];
-        
-        if (isset($_REQUEST["format"]) && in_array($_REQUEST["format"], $accepted_output_formats)) {
-            $output_format = $_REQUEST["format"];
-        } else{
-            die;
-        }
-        return $output_format;
+    private function get_output_format() {
+        $allowed = ['json', 'html'];
+        $format = optional_param('format', 'json', PARAM_ALPHA);
+        return in_array($format, $allowed) ? $format : 'json';
     }
-    
-    function generate_json_output(){
+
+    private function generate_json_output() {
         header('Content-Type: application/json; charset=utf-8');
-        print_r(json_encode($this->activity_array));
+        echo json_encode($this->activity_array, JSON_PRETTY_PRINT);
     }
-    
-    function generate_html_output(){
-        echo "<div>ElapsedTime(DBfetch): " . number_format($this->elapsedTime, 10) . " us</div>";
-        // generate html from data (activity_array)
-        foreach ($this->activity_array as $key1 => $activity) {
-            echo "<strong class='activityDescription'>" . $key1 . "</strong><br>";
-    
-            $table_headers = "<thead><tr>";
-            $table_data = "<tbody><tr>";
-    
-            foreach ($activity as $key2 => $entry) {
-                $table_headers .= "<th>" . $key2 . " </th>";
-                if (is_array($entry)) {
-                    $arrayInTable = "<div class='arrayInTableStyle'>";
-                    foreach ($entry as $key => $arrayEntry) {
-                        $arrayInTable .= "<div>$arrayEntry</div>";
-                    }
-                    $arrayInTable .= "</div>";
-                    $table_data .= "<td>" . $arrayInTable . " </td>";
-                } else {
-                    $table_data .= "<td>" . $entry . " </td>"; // TODO: Object of class DateTimeImmutable could not be converted to string
-                }
+
+    private function generate_html_output() {
+        echo '<style>
+            .activity-table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+            .activity-table th, .activity-table td { border: 1px solid #ddd; padding: 8px; }
+            .activity-table th { background-color: #f2f2f2; }
+            .arrayInTableStyle { max-height: 4em; overflow: auto; }
+        </style>';
+        
+        echo '<div>Elapsed Time: ' . number_format($this->elapsedTime, 4) . ' seconds</div>';
+        
+        foreach ($this->activity_array as $section => $data) {
+            echo '<h3>' . htmlspecialchars($section) . '</h3>';
+            echo '<table class="activity-table"><thead><tr>';
+            
+            // Headers
+            foreach ($data as $key => $value) {
+                echo '<th>' . htmlspecialchars($key) . '</th>';
             }
-            echo "<div><table>" . $table_headers . "</tr></thead>" . $table_data . "</tr></tbody></table></div><br>";
+            echo '</tr></thead><tbody><tr>';
+            
+            // Data
+            foreach ($data as $value) {
+                echo '<td>';
+                if (is_array($value)) {
+                    echo '<div class="arrayInTableStyle">';
+                    foreach ($value as $item) {
+                        echo '<div>' . htmlspecialchars($item) . '</div>';
+                    }
+                    echo '</div>';
+                } elseif (is_object($value)) {
+                    echo htmlspecialchars(method_exists($value, '__toString') ? (string)$value : get_class($value));
+                } else {
+                    echo htmlspecialchars($value);
+                }
+                echo '</td>';
+            }
+            echo '</tr></tbody></table>';
         }
     }
 }

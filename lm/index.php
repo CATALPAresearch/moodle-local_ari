@@ -1,4 +1,11 @@
 <?php
+/**
+ * LearnerModel - Collects learner related data from submodules that retrieve data regarding specific moodle activities.
+ *
+ * @package    moodle-local_ari
+ * @copyright  2025 CATALPA, Niels Seidel, niels.seidel@fernuni-hagen.de
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 
 /**
  * LearnerModel
@@ -54,17 +61,18 @@ class LearnerModel{
 
     function __construct() {
         $this->check_permissions();
-        $this->validate_http_parameters();
         $this->set_time_periods();
+        $this->validate_http_parameters();
     }
 
     function init(){
+        error_log("== start init");
         // prepare
         $this->declare_data_structure();
-
+        
         // build model
         $start_time = microtime(true); // measuring time of db query
-
+        error_log("== 2");
         self::$activity_array['api']["path"] = (empty($_SERVER['HTTPS']) ? 'http' : 'https') . "://$_SERVER[HTTP_HOST]$_SERVER[REQUEST_URI]";
         self::$activity_array['api']["execution_time_utc"] = (int)microtime(true);
         self::$activity_array['api']["execution_time"] = Date("d.m.y, H:i:s", microtime(true));
@@ -77,7 +85,6 @@ class LearnerModel{
         $query = "
             SELECT 
                 tp.currentversionid
-                -- REPLACE(u.username, 'q', '') as matrikelnumber
             FROM {user} u
             JOIN {tool_policy_acceptances} pa ON pa.userid = u.id
             JOIN {tool_policy} tp ON tp.currentversionid = pa.policyversionid
@@ -85,22 +92,23 @@ class LearnerModel{
             JOIN {enrol} e ON e.id = ur.enrolid
             JOIN {course} m ON e.courseid = m.id
             WHERE 
-            -- u.username LIKE 'q%' AND 
             u.id=:user_id AND
             (tp.currentversionid > 0 OR tp.currentversionid=4 OR tp.currentversionid=1) AND 
             e.courseid IS NOT NULL
             ORDER BY 
             u.username
         ";
+
         $res = $GLOBALS["DB"]->get_records_sql($query, array("user_id" => self::$user_id));
+        error_log("== END construct". count($res));
         $accepted_policies = [];
         foreach($res as $key=>$val){
             array_push($accepted_policies, (int)$val->currentversionid);
         }
-        //echo '<pre>'.print_r($res, true).'</pre>';
         
         self::$activity_array["user"]["accepted_policies"] = $accepted_policies;
 
+        /*
         $lme = new LearnerModelUniversityData();
         $lme->build_model();
         if($GLOBALS["DB"]->get_record_sql("SELECT 1 FROM {config_plugins} WHERE plugin='longpage' LIMIT 1")){
@@ -127,7 +135,7 @@ class LearnerModel{
         }
         $lmc = new LearnerModelCourse();
         $lmc->build_model();
-        
+        */
 
         self::$activity_array["debug"] = self::$debug_messages;
         $elapsedTime = microtime(true) - $start_time;
@@ -135,6 +143,7 @@ class LearnerModel{
         
         // output learner model
         $lmo = new LearnerModelOutput(self::$activity_array, $elapsedTime);
+        
     }
 
     function check_permissions(){
@@ -147,35 +156,67 @@ class LearnerModel{
 
     # Load request parameters
     function validate_http_parameters(){
-        if(isset($_REQUEST["user_id"])){
-            self::$user_id = $_REQUEST["user_id"];
-        } else{
-            die;
+        // Validate required parameters using Moodle's secure input functions
+        if (!isset($_REQUEST["user_id"])) {
+            throw new moodle_exception('missingparam', '', '', 'user_id');
         }
+        self::$user_id = required_param('user_id', PARAM_INT);
         
-        if(isset($_REQUEST["course_id"])){
-            self::$course_id = $_REQUEST["course_id"];
-        } else{
-            die;
+        if (!isset($_REQUEST["course_id"])) {
+            throw new moodle_exception('missingparam', '', '', 'course_id');
         }
+        self::$course_id = required_param('course_id', PARAM_INT);
         
+        // Validate optional period parameter
         if (isset($_REQUEST["period"])) {
-            $this->timePeriod = $_REQUEST["period"];
-            $spl = explode($this->timePeriod, ':');
-            if(substr($this->timePeriod, 0, 2) == "WS" || substr($this->timePeriod, 0, 2) == "SS"){
+            $this->timePeriod = clean_param($_REQUEST["period"], PARAM_ALPHANUMEXT);
+            
+            // Check if it's a semester code (WS22, SS23, etc.)
+            if (preg_match('/^(WS|SS)\d{2}$/', $this->timePeriod)) {
+                if (!isset($this->periodArray[$this->timePeriod])) {
+                    throw new moodle_exception('error', '', '', 'Invalid semester period: ' . $this->timePeriod);
+                }
+                
                 $period = $this->periodArray[$this->timePeriod];
-                echo $period['from'];
-                //$this->time_period_start = $period['from']->format("U");
-                //$this->time_period_end = $period['to']->format("U");
-            } elseif(count($spl) == 2 && strlen($spl[0]) == 10 && strlen($spl[1]) == 10){
-                $this->time_period_start = (new DateTimeImmutable($spl[0]))->format("U");
-                $this->time_period_end = (new DateTimeImmutable($spl[1]))->format("U");
-            } else{
-                echo "Parameter 'period' is in the wromng format. Provide either a semester short name like WS22 or SS21, or a date range '2021-04-01:2021-09-30'";
+                $this->time_period_start = $period['from']->format("U");
+                $this->time_period_end = $period['to']->format("U");
+                
+            } else {
+                // Check if it's a date range (2021-04-01:2021-09-30)
+                $spl = explode(':', $this->timePeriod);
+                
+                if (count($spl) !== 2) {
+                    throw new moodle_exception('error', '', '', 
+                        'Invalid period format. Use semester code (WS22, SS23) or date range (2021-04-01:2021-09-30)');
+                }
+                
+                // Validate date format
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $spl[0]) || 
+                    !preg_match('/^\d{4}-\d{2}-\d{2}$/', $spl[1])) {
+                    throw new moodle_exception('error', '', '', 
+                        'Invalid date format. Use YYYY-MM-DD format');
+                }
+                
+                try {
+                    $start = new DateTimeImmutable($spl[0]);
+                    $end = new DateTimeImmutable($spl[1]);
+                    
+                    if ($start >= $end) {
+                        throw new moodle_exception('error', '', '', 
+                            'Start date must be before end date');
+                    }
+                    
+                    $this->time_period_start = $start->format("U");
+                    $this->time_period_end = $end->format("U");
+                    
+                } catch (Exception $e) {
+                    throw new moodle_exception('error', '', '', 
+                        'Invalid date values: ' . $e->getMessage());
+                }
             }
-            self::$activity_array["user"]["semester_from"] = $this->time_period_start;
-            self::$activity_array["user"]["semester_to"] = $this->time_period_end;
-
+            
+            self::$activity_array["user"]["semester_from"] = (int)$this->time_period_start;
+            self::$activity_array["user"]["semester_to"] = (int)$this->time_period_end;
         }
     }
 

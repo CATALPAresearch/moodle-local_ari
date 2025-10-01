@@ -1,9 +1,9 @@
 <?php
 /**
- * Learner Model Inspector - View and analyze learner data
+ * Learner Model Inspector - UI for inspecting data from the learner model
  *
- * @package    local_ari
- * @copyright  2025 Your Organization
+ * @package    moodle-local_ari
+ * @copyright  2025 CATALPA, Niels Seidel, niels.seidel@fernuni-hagen.de
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 

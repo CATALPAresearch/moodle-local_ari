@@ -77,7 +77,7 @@ echo "
 
             }
         };
-        xmlhttp.open('GET', 'learner_model.php?user_id=' + userID + '&course_id=' + cID + '&period=' + timePeriod + '&format=html', true);
+        xmlhttp.open('GET', 'index.php?user_id=' + userID + '&course_id=' + cID + '&period=' + timePeriod + '&format=html', true);
         xmlhttp.send();
 
     }

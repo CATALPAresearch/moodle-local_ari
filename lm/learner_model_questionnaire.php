@@ -1,8 +1,12 @@
 <?php
-
 /**
- * Collect questionnaire data to create the respective section of the learner model
+ * Learner Model Assignment - Retrievs data from Moodle database about questionnaire activities
+ *
+ * @package    moodle-local_ari
+ * @copyright  2025 CATALPA, Niels Seidel, niels.seidel@fernuni-hagen.de
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+
 class LearnerModelQuestionnaire extends LearnerModel{
     
     function build_model(){

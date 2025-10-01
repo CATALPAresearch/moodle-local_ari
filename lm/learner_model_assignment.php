@@ -1,4 +1,11 @@
 <?php 
+/**
+ * Learner Model Assignment - Retrievs data from Moodle database about assignment activities
+ *
+ * @package    moodle-local_ari
+ * @copyright  2025 CATALPA, Niels Seidel, niels.seidel@fernuni-hagen.de
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 
 class LearnerModelAssignment extends LearnerModel {
     
