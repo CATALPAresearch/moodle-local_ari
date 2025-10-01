@@ -11,17 +11,27 @@
  * LearnerModel
  * 
  * TODO
- * fix bugs at existing submodules
- * - fully implement Safran
- * - course-section-wise metrics
- * - limit time range through request parameters
- * - @course total progress and total rel scores
+ * - api
+ *   - generate a api documentation
+ *   - make a LM menu available on request
+ *   - let user select LM element at the request, e.g. request only safran and longpage data and nothing else
+ *   - limit time range through request parameters 
+ * - submodules
+ *   - fix bugs at existing submodules
+ *   - ensure all fields are computed
+ *   - fully implement Safran
+ *   - course-section-wise metrics
+ *   - @course total progress and total rel scores
+ * - deployment
+ *   - setup as moodle task and store LM in the DB
+ *   - test ari integration
  * 
  * 
  * LATER TODO
  * - need description of the LM in German and english
  * - semantic layer: Not all provided resources and activties are relevant for learning. Example quizzes, syllabus, and other resources with a more organisational purpus need to be excluded from the learner model.
  * - distinguish productive and receptive LM elements to filter them at/after the request
+ * 
  */
 
 require('../../../config.php');
@@ -68,13 +78,13 @@ class LearnerModel{
     }
 
     function init(){
-        error_log("== start init");
+        
         // prepare
         $this->declare_data_structure();
         
         // build model
         $start_time = microtime(true); // measuring time of db query
-        error_log("== 2");
+        
         self::$activity_array['api']["path"] = (empty($_SERVER['HTTPS']) ? 'http' : 'https') . "://$_SERVER[HTTP_HOST]$_SERVER[REQUEST_URI]";
         self::$activity_array['api']["execution_time_utc"] = (int)microtime(true);
         self::$activity_array['api']["execution_time"] = Date("d.m.y, H:i:s", microtime(true));
@@ -102,7 +112,7 @@ class LearnerModel{
         ";
 
         $res = $GLOBALS["DB"]->get_records_sql($query, array("user_id" => self::$user_id));
-        error_log("== END construct". count($res));
+        
         $accepted_policies = [];
         foreach($res as $key=>$val){
             array_push($accepted_policies, (int)$val->currentversionid);
@@ -149,7 +159,9 @@ class LearnerModel{
             // Check if it's a semester code (WS22, SS23, etc.)
             if (preg_match('/^(WS|SS)\d{2}$/', $this->timePeriod)) {
                 if (!isset($this->periodArray[$this->timePeriod])) {
-                    throw new moodle_exception('error', '', '', 'Invalid semester period: ' . $this->timePeriod);
+                    $msg = 'Invalid semester period: ' . $this->timePeriod;
+                    error_log($msg);
+                    throw new moodle_exception('error', '', '', $msg);
                 }
                 
                 $period = $this->periodArray[$this->timePeriod];
@@ -161,15 +173,17 @@ class LearnerModel{
                 $spl = explode(':', $this->timePeriod);
                 
                 if (count($spl) !== 2) {
-                    throw new moodle_exception('error', '', '', 
-                        'Invalid period format. Use semester code (WS22, SS23) or date range (2021-04-01:2021-09-30)');
+                    $msg = 'Invalid period format. Use semester code (WS22, SS23) or date range (2021-04-01:2021-09-30)';
+                    error_log($msg);
+                    throw new moodle_exception('error', '', '', $msg);
                 }
                 
                 // Validate date format
                 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $spl[0]) || 
                     !preg_match('/^\d{4}-\d{2}-\d{2}$/', $spl[1])) {
-                    throw new moodle_exception('error', '', '', 
-                        'Invalid date format. Use YYYY-MM-DD format');
+                        $msg = 'Invalid date format. Use YYYY-MM-DD format';
+                        error_log($msg);
+                        throw new moodle_exception('error', '', '', $msg);
                 }
                 
                 try {
@@ -177,16 +191,18 @@ class LearnerModel{
                     $end = new DateTimeImmutable($spl[1]);
                     
                     if ($start >= $end) {
-                        throw new moodle_exception('error', '', '', 
-                            'Start date must be before end date');
+                        $msg = 'Start date must be before end date';
+                        error_log($msg);
+                        throw new moodle_exception('error', '', '', $msg);
                     }
                     
                     $this->time_period_start = $start->format("U");
                     $this->time_period_end = $end->format("U");
                     
                 } catch (Exception $e) {
-                    throw new moodle_exception('error', '', '', 
-                        'Invalid date values: ' . $e->getMessage());
+                    $msg = 'Invalid date values: ' . $e->getMessage();
+                    error_log($msg);
+                    throw new moodle_exception('error', '', '', $msg);
                 }
             }
             
@@ -200,41 +216,38 @@ class LearnerModel{
     }
 
     
-    private function set_time_periods(){
-        $this->periodArray = [
-            'WS18' => ['from' => new DateTimeImmutable("2018-10-01"), 'to'=>new DateTimeImmutable("2019-03-31")],
-            'SS18' => ['from' => new DateTimeImmutable("2018-04-01"), 'to'=>new DateTimeImmutable("2018-09-30")],
-            'WS19' => ['from' => new DateTimeImmutable("2019-10-01"), 'to'=>new DateTimeImmutable("2020-03-31")],
-            'SS19' => ['from' => new DateTimeImmutable("2019-04-01"), 'to'=>new DateTimeImmutable("2019-09-30")],
-            'WS20' => ['from' => new DateTimeImmutable("2020-10-01"), 'to'=>new DateTimeImmutable("2021-03-31")],
-            'SS20' => ['from' => new DateTimeImmutable("2020-04-01"), 'to'=>new DateTimeImmutable("2020-09-30")],
-            'WS21' => ['from' => new DateTimeImmutable("2021-10-01"), 'to'=>new DateTimeImmutable("2022-03-31")],
-            'SS21' => ['from' => new DateTimeImmutable("2021-04-01"), 'to'=>new DateTimeImmutable("2021-09-30")],
-            'WS22' => ['from' => new DateTimeImmutable("2022-10-01"), 'to'=>new DateTimeImmutable("2023-03-31")],
-            'SS22' => ['from' => new DateTimeImmutable("2022-04-01"), 'to'=>new DateTimeImmutable("2022-09-30")],
-            'WS23' => ['from' => new DateTimeImmutable("2023-10-01"), 'to'=>new DateTimeImmutable("2024-03-31")],
-            'SS23' => ['from' => new DateTimeImmutable("2023-04-01"), 'to'=>new DateTimeImmutable("2023-09-30")],
-            'WS24' => ['from' => new DateTimeImmutable("2024-10-01"), 'to'=>new DateTimeImmutable("2025-03-31")],
-            'SS24' => ['from' => new DateTimeImmutable("2024-04-01"), 'to'=>new DateTimeImmutable("2024-09-30")],
-            'WS25' => ['from' => new DateTimeImmutable("2025-10-01"), 'to'=>new DateTimeImmutable("2026-03-31")],
-            'SS25' => ['from' => new DateTimeImmutable("2025-04-01"), 'to'=>new DateTimeImmutable("2025-09-30")],
-            'WS26' => ['from' => new DateTimeImmutable("2026-10-01"), 'to'=>new DateTimeImmutable("2027-03-31")],
-            'SS26' => ['from' => new DateTimeImmutable("2026-04-01"), 'to'=>new DateTimeImmutable("2026-09-30")],
-            'WS27' => ['from' => new DateTimeImmutable("2027-10-01"), 'to'=>new DateTimeImmutable("2028-03-31")],
-            'SS27' => ['from' => new DateTimeImmutable("2027-04-01"), 'to'=>new DateTimeImmutable("2027-09-30")],
-            'WS28' => ['from' => new DateTimeImmutable("2028-10-01"), 'to'=>new DateTimeImmutable("2029-03-31")],
-            'SS28' => ['from' => new DateTimeImmutable("2028-04-01"), 'to'=>new DateTimeImmutable("2028-09-30")],
-            'WS29' => ['from' => new DateTimeImmutable("2029-10-01"), 'to'=>new DateTimeImmutable("2030-03-31")],
-            'SS29' => ['from' => new DateTimeImmutable("2029-04-01"), 'to'=>new DateTimeImmutable("2029-09-30")],
-        ];
-    
-        # Concat string for filter queries for time ranges
+    private function set_time_periods($start_year = 2018, $end_year = 2030) {
+        $this->periodArray = [];
+        
+        $summer_start = '-04-01';  // April 1st
+        $summer_end = '-09-30';    // September 30th
+        $winter_start = '-10-01';  // October 1st
+        $winter_end = '-03-31';    // March 31st (next year)
+        
+        for ($year = $start_year; $year <= $end_year; $year++) {
+            $year_short = substr((string)$year, 2, 2);
+            
+            // Summer semester (SS)
+            $this->periodArray["SS{$year_short}"] = [
+                'from' => new DateTimeImmutable("{$year}{$summer_start}"),
+                'to' => new DateTimeImmutable("{$year}{$summer_end}")
+            ];
+            
+            // Winter semester (WS)
+            $this->periodArray["WS{$year_short}"] = [
+                'from' => new DateTimeImmutable("{$year}{$winter_start}"),
+                'to' => new DateTimeImmutable(($year + 1) . $winter_end)
+            ];
+        }
+
+        # TODO: Concat string for filter queries for time ranges
         //if ($this->timePeriod !== "none") {
         //    self::$addTimePeriodToQuery = $this->timePeriodToSemesterInterval($this->timePeriod);
         //    self::$addTimePeriodToQuerySafran = $this->timePeriodToSemesterInterval($this->timePeriod, "sqa.");
         //}
     }
     
+
     function timePeriodToSemesterInterval($timePeriod, $timeCreatedPrefix = ""){
         //$this->time_period_start = $this->periodArray[$timePeriod]["from"]->format("U");
         $this->time_period_start = $this->periodArray[$timePeriod]["from"]->format("U");
@@ -284,7 +297,7 @@ class LearnerModel{
             // moodle core plugins
             'assignment' => ['class' => 'LearnerModelAssignment', 'required' => true],
             'quiz' => ['class' => 'LearnerModelQuiz', 'required' => true],
-            //'questionnaire' => ['class' => 'LearnerModelQuestionnaire', 'required' => true],
+            'questionnaire' => ['class' => 'LearnerModelQuestionnaire', 'required' => true],
             //'course' => ['class' => 'LearnerModelCourse', 'required' => true],
             
             // third party activity plugins
@@ -421,7 +434,7 @@ class LearnerModel{
             if ((int)Date("z", $singleRecord->timecreated) != (int)$last_day){
                 $active_days++;
             }
-            if ($singleRecord->timecreated > $this->get_date_7days_ago() && $singleRecord->component != "core"){
+            if ($singleRecord->timecreated > LearnerModelUtils::get_date_7days_ago() && $singleRecord->component != "core"){
                 $activity_sequence_last_7_days[] = $singleRecord->component . ":" . $singleRecord->contextid;
             }
             // time difference between 2 events is larger than $session_timeout ? must be a new session
