@@ -11,9 +11,10 @@
  * LearnerModel
  * 
  * TODO
- * Split
- * - Safran
- * - WIP course-section-wise metrics
+ * fix bugs at existing submodules
+ * - fully implement Safran
+ * - course-section-wise metrics
+ * - limit time range through request parameters
  * - @course total progress and total rel scores
  * 
  * 
@@ -27,6 +28,7 @@ require('../../../config.php');
 require_once('../lib.php');
 require_login();
 
+require_once('utils.php');
 require_once('learner_model_assignment.php');
 require_once('learner_model_course.php');
 require_once('learner_model_hypervideo.php');
@@ -108,35 +110,8 @@ class LearnerModel{
         
         self::$activity_array["user"]["accepted_policies"] = $accepted_policies;
 
-        /*
-        $lme = new LearnerModelUniversityData();
-        $lme->build_model();
-        if($GLOBALS["DB"]->get_record_sql("SELECT 1 FROM {config_plugins} WHERE plugin='longpage' LIMIT 1")){
-            $lml = new LearnerModelLongpage();
-            $lml->build_model();
-        }
-        $lma = new LearnerModelAssignment();
-        $lma->build_model();
-        $lmq = new LearnerModelQuiz();
-        $lmq->build_model();
-        $lmquest = new LearnerModelQuestionnaire();
-        $lmquest->build_model();
-        if($GLOBALS["DB"]->get_record_sql("SELECT 1 FROM {config_plugins} WHERE plugin='safran' LIMIT 1")){
-            $lms = new LearnerModelSafran();
-            $lms->build_model();
-        }
-        if($GLOBALS["DB"]->get_record_sql("SELECT 1 FROM {config_plugins} WHERE plugin='hypervideo' LIMIT 1")){
-            $lmh = new LearnerModelHypervideo();
-            $lmh->build_model();
-        }
-        if($GLOBALS["DB"]->get_record_sql("SELECT 1 FROM {config_plugins} WHERE plugin='serial3' LIMIT 1")){
-            $lmserial = new LearnerModelSerial();
-            $lmserial->build_model();
-        }
-        $lmc = new LearnerModelCourse();
-        $lmc->build_model();
-        */
-
+        $this->build_model_components();
+        
         self::$activity_array["debug"] = self::$debug_messages;
         $elapsedTime = microtime(true) - $start_time;
 
@@ -273,23 +248,6 @@ class LearnerModel{
         return $addTimePeriodToQuery;
     }
 
-    # Convert time in human readbale format
-    function timeUtoHMS($timeInU){
-        $hours = $timeInU / 3600;
-        $hours = floor($hours);
-        $minutes = ($timeInU - ($hours * 3600)) / 60;
-        $minutes = floor($minutes);
-        $seconds = ($timeInU - (($hours * 3600) + ($minutes * 60)));
-        $timeSpentFormatted = $hours . "h " . $minutes . "m " . $seconds . "s";
-        return $timeSpentFormatted;
-    }
-
-    function get_date_7days_ago(){
-        $today = new DateTimeImmutable("now", new DateTimeZone('Europe/Berlin'));
-        $sevenDaysAgo = $today->sub(new DateInterval('P7D'));
-        return $sevenDaysAgo->format("U");
-    }
-
     /**
      * Assembles default entries of the learner model for a single component or the overall course
      */
@@ -318,6 +276,42 @@ class LearnerModel{
         self::$activity_array[$component_name]["activity_sequence_last7days"] = $activity_sequence_last_7_days;
         self::$activity_array[$component_name]["last_activity"] = $last_activity;
     }
+
+
+    // Define which model components to build
+    private function get_model_components() {
+        return [
+            // moodle core plugins
+            'assignment' => ['class' => 'LearnerModelAssignment', 'required' => true],
+            'quiz' => ['class' => 'LearnerModelQuiz', 'required' => true],
+            //'questionnaire' => ['class' => 'LearnerModelQuestionnaire', 'required' => true],
+            //'course' => ['class' => 'LearnerModelCourse', 'required' => true],
+            
+            // third party activity plugins
+            'longpage' => ['class' => 'LearnerModelLongpage', 'plugin' => 'longpage'],
+            'safran' => ['class' => 'LearnerModelSafran', 'plugin' => 'safran'],
+            'hypervideo' => ['class' => 'LearnerModelHypervideo', 'plugin' => 'hypervideo'],
+            'serial' => ['class' => 'LearnerModelSerial', 'plugin' => 'serial3'],
+
+            // non-Moodle date
+            'university' => ['class' => 'LearnerModelUniversityData', 'required' => true],
+        ];
+    }
+
+    private function build_model_components() {
+        foreach ($this->get_model_components() as $key => $config) {
+            if (isset($config['plugin']) ) {
+                continue;
+            }
+            
+            $class = $config['class'];
+            if (class_exists($class)) {
+                $instance = new $class();
+                $instance->build_model();
+            }
+        }
+    }
+
 
     /**
      * Returns the UTC timestampe of the first and last access to the course respective to a given component of the course
