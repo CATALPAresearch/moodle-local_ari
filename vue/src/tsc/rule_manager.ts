@@ -318,7 +318,7 @@ export class RuleManager {
             result[sections[j]] = false;
             if (typeof mkey == "string") {
               result[sections[j]] =
-                result && mkey.includes(condition.value) ? true : false;
+                result && mkey.includes(String(condition.value)) ? true : false;
             } else if (typeof mkey == "object") {
               // TODO
               //result = result && mkey.includes(condition.value);
@@ -695,8 +695,8 @@ export class RuleManager {
       result.onsuccess = function (success) {
         console.log("in-success");
         // @ts-ignore
-        let allKeys: IStoredPromptConfig[] = success.target
-          .result as IStoredPromptConfig[];
+        let allKeys: IStoredPromptConfig[] = success.target;
+        //.result as IStoredPromptConfig[]; // something was missing here. Check in previous versions
         console.log("before-loop");
         for (let i = 0; i < allKeys.length; i++) {
           console.log("ARI::Reseted rule in indexeddb: ", allKeys[i].id);

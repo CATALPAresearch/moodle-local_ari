@@ -50,8 +50,8 @@ export class LearnerModelManager {
     };
     // FIXME: add the current semester as a parameter of the path
     var path: string =
-    LearnerModelManager.wwwroot +
-      "/local/ari/lm/learner_model.php?format=json&&period=WS23&course_id=" +
+      LearnerModelManager.wwwroot +
+      "/local/ari/lm/index.php?format=json&period=WS23&course_id=" +
       LearnerModelManager.course_id +
       "&user_id=" +
       this.user_id;
