@@ -17,7 +17,6 @@
  *   - let user select LM element at the request, e.g. request only safran and longpage data and nothing else
  *   - limit time range through request parameters 
  * - submodules
- *   - fix bugs at existing submodules
  *   - ensure all fields are computed
  *   - fully implement Safran
  *   - course-section-wise metrics
@@ -298,7 +297,7 @@ class LearnerModel{
             'assignment' => ['class' => 'LearnerModelAssignment', 'required' => true],
             'quiz' => ['class' => 'LearnerModelQuiz', 'required' => true],
             'questionnaire' => ['class' => 'LearnerModelQuestionnaire', 'required' => true],
-            //'course' => ['class' => 'LearnerModelCourse', 'required' => true],
+            'course' => ['class' => 'LearnerModelCourse', 'required' => true],
             
             // third party activity plugins
             'longpage' => ['class' => 'LearnerModelLongpage', 'plugin' => 'longpage'],
@@ -319,6 +318,7 @@ class LearnerModel{
             
             $class = $config['class'];
             if (class_exists($class)) {
+                error_log($key);
                 $instance = new $class();
                 $instance->build_model();
             }
