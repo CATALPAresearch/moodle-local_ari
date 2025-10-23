@@ -4,12 +4,11 @@
  */
 
 require_once(dirname(__FILE__) . '/../../config.php');
-
+require_login();
 $context = context_system::instance();
 global $USER, $PAGE, $DB, $CFG;
 $PAGE->set_context($context);
-$PAGE->set_url($CFG->wwwroot . '/local/ari/index.php');
-require_login();
+$PAGE->set_url('/local/ari/index.php');
 $PAGE->set_pagelayout('standard');
 $PAGE->set_title("Adaptation Rule Dashboard");
 $PAGE->set_heading("Adaptation Rule Interface");

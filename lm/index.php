@@ -11,18 +11,16 @@
  * LearnerModel
  * 
  * TODO
- * - api
- *   - generate a api documentation
- *   - make a LM menu available on request
- *   - let user select LM element at the request, e.g. request only safran and longpage data and nothing else
- *   - limit time range through request parameters 
  * - submodules
  *   - ensure all fields are computed
  *   - fully implement Safran
  *   - course-section-wise metrics
  *   - @course total progress and total rel scores
+ * - api
+ *   - let user select LM element at the request, e.g. request only safran and longpage data and nothing else
+ *   - limit time range through request parameters  
  * - deployment
- *   - setup as moodle task and store LM in the DB
+ *   - store LM in the DB using the existing task under ./classes/tasks/learnermodel_task.php
  *   - test ari integration
  * 
  * 
@@ -35,6 +33,12 @@
 
 require('../../../config.php');
 require_once('../lib.php');
+
+if (!isloggedin()) {
+    header('HTTP/1.1 401 Unauthorized');
+    echo json_encode(['error' => 'Not authenticated']);
+    exit;
+}
 require_login();
 
 require_once('utils.php');

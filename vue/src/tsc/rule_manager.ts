@@ -668,7 +668,7 @@ export class RuleManager {
 
   private resetStoredPrompts(): void {
     let _this = this;
-    let openRequest = indexedDB.open("ari_prompts", 2);
+    let openRequest = indexedDB.open("ari_prompts", 3); // Increment version to trigger upgrade
 
     openRequest.onupgradeneeded = function () {
       let db = openRequest.result;
@@ -679,30 +679,33 @@ export class RuleManager {
 
     openRequest.onsuccess = function () {
       let db = openRequest.result;
-      if (!db.objectStoreNames.contains("prompts")) {
-        db.createObjectStore("prompts", { keyPath: "id" });
-      }
+
       db.onversionchange = function () {
         db.close();
         console.error(
           "IndexedDB is outdated, please reload the page. See RuleManager /resetStoredPrompts/"
         );
       };
-      let transaction = db.transaction("prompts", "readonly");
+
+      let transaction = db.transaction("prompts", "readwrite");
       let promptsStore = transaction.objectStore("prompts");
       let result = promptsStore.getAll();
-      console.log("before-success");
+
       result.onsuccess = function (success) {
-        console.log("in-success");
-        // @ts-ignore
-        let allKeys: IStoredPromptConfig[] = success.target;
-        //.result as IStoredPromptConfig[]; // something was missing here. Check in previous versions
+        // Fix: Add type assertion and null check
+        let allKeys: IStoredPromptConfig[] =
+          (success.target as IDBRequest)?.result || [];
         console.log("before-loop");
+
         for (let i = 0; i < allKeys.length; i++) {
           console.log("ARI::Reseted rule in indexeddb: ", allKeys[i].id);
           _this.updatePromptAtDB(db, allKeys[i], "valid", false);
         }
       };
+    };
+
+    openRequest.onerror = function () {
+      console.error("IndexedDB error:", openRequest.error);
     };
   }
 

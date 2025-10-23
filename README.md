@@ -1,16 +1,14 @@
-<!-- 
+<!--
 
 TODO:
--
+- after login to moodle a redirect to the learner model commes. Why? Needs to be removed.
+- handle the SQL seed better. Handle the modul_name_ids to collect the current id mappings for source and targets
+- implement the content model in php
+- refactor the webservices
+- define a learner model task for storing user-related learner modes every day or week
+- provide a demo
 
 
-
-OTHER
-- upload to zenodo
-- link to the tex2html converter and mention footnotes
-- provide example HTML structures for footnotes, references, images, tables, and headlines in separate document
-- set tag 'latest'
-- done: make animation `ffmpeg -ss 00:00:12.000 -i longpage.mov -pix_fmt rgb24 -r 10 -s 720x480 -t 00:02:38.000 longpage.gif`
 -->
 
 <br>
