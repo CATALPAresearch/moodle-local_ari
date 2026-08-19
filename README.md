@@ -1,11 +1,15 @@
 <!--
 
 TODO:
-- after login to moodle a redirect to the learner model commes. Why? Needs to be removed.
 - handle the SQL seed better. Handle the modul_name_ids to collect the current id mappings for source and targets
+
+
 - implement the content model in php
+
 - refactor the webservices
+
 - define a learner model task for storing user-related learner modes every day or week
+
 - provide a demo
 
 
@@ -141,7 +145,6 @@ Compliance
 
 **Roadmap**
 
-- Replace grunt by Webpack
 - Extend the controller to let the backend access the different classes over the communication
 
 **Limitations**
