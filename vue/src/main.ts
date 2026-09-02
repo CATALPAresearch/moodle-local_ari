@@ -1,14 +1,17 @@
-import Vue from "vue";
+import { createApp } from "vue";
 import AdaptationDashboardApp from "./adaptationBoardApp.vue";
+import store from "./components/AdaptationBoard/store";
 import Communication from "../scripts/communication";
 import { Controller } from "./tsc/controller";
 
 
-function initAdaptationDashboard() { 
+function initAdaptationDashboard() {
     // __webpack_public_path__ = M.cfg.wwwroot + "/local/ari/build/";
     Communication.setPluginName("local_ari");
     console.log('board ', 0);
-    new Vue({ el: "#adaptationDashboardApp", render: (h) => h(AdaptationDashboardApp) });
+    const app = createApp(AdaptationDashboardApp);
+    app.use(store);
+    app.mount("#adaptationDashboardApp");
 }
 
 function initAdaptations(path:string, user_id:number, course_id:number){

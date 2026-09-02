@@ -1,1 +1,1 @@
-{"version":3,"file":"store.d.ts","sourceRoot":"","sources":["../../../../src/components/AdaptationBoard/store.ts"],"names":[],"mappings":"AAGA,OAAO,EAML,KAAK,EAIN,MAAM,aAAa,CAAC;AAerB,QAAA,MAAM,KAAK;;;;;;EA2OT,CAAC;AAIH,eAAe,KAAK,CAAC"}
+{"version":3,"file":"store.d.ts","sourceRoot":"","sources":["../../../../src/components/AdaptationBoard/store.ts"],"names":[],"mappings":"AAEA,OAAO,EAML,KAAK,EAIN,MAAM,aAAa,CAAC;AAarB,QAAA,MAAM,KAAK;;mBAGc,KAAK,EAAE;cACZ,KAAK,EAAE;iBACJ,KAAK,EAAE;;EAsO5B,CAAC;AAIH,eAAe,KAAK,CAAC"}

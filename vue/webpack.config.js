@@ -1,6 +1,6 @@
 const path = require('path');
 const webpack = require('webpack');
-const VueLoaderPlugin = require('vue-loader/lib/plugin');
+const { VueLoaderPlugin } = require('vue-loader');
 const TerserPlugin = require('terser-webpack-plugin');
 const FileManagerPlugin = require('filemanager-webpack-plugin');
 
@@ -22,22 +22,13 @@ module.exports = (env, options) => {
                 {
                     test: /\.css$/,
                     use: [
-                        'vue-style-loader',
+                        'style-loader',
                         'css-loader'
                     ],
                 },
                 {
                     test: /\.vue$/,
                     loader: 'vue-loader',
-                    options: {
-                        loaders: {}
-                        // Other vue-loader options go here
-                    }
-                },
-                {
-                    test: /\.js$/,
-                    loader: 'babel-loader',
-                    exclude: /node_modules/
                 },
                 {
                     test: /\.tsx?$/,
@@ -52,21 +43,21 @@ module.exports = (env, options) => {
         },
         resolve: {
             alias: {
-                'vue$': 'vue/dist/vue.esm.js',
                 '@': path.resolve(__dirname, "./src/"),
             },
             extensions: ['*', '.tsx', '.ts', '.js', '.vue', '.json']
         },
         devServer: {
             historyApiFallback: true,
-            noInfo: true,
-            overlay: true,
             headers: {
-                'Access-Control-Allow-Origin': '\*'
+                'Access-Control-Allow-Origin': '*'
             },
-            disableHostCheck: true,
-            https: true,
-            public: 'https://127.0.0.1:8080',
+            allowedHosts: 'all',
+            server: 'https',
+            client: {
+                overlay: true,
+                webSocketURL: 'wss://127.0.0.1:8080/ws',
+            },
             hot: true,
         },
         performance: {
@@ -75,6 +66,13 @@ module.exports = (env, options) => {
         devtool: 'source-map', // '#eval-source-map',
         plugins: [
             new VueLoaderPlugin(),
+            // Vue 3's bundler build reads these as compile-time feature flags.
+            // See: https://link.vuejs.org/feature-flags
+            new webpack.DefinePlugin({
+                __VUE_OPTIONS_API__: 'true',
+                __VUE_PROD_DEVTOOLS__: 'false',
+                __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false',
+            }),
             new FileManagerPlugin({
                 events: {
                     onStart: {
@@ -145,23 +143,10 @@ module.exports = (env, options) => {
 
     if (options.mode === 'production') {
         exports.devtool = false;
-        // http://vue-loader.vuejs.org/en/workflow/production.html
-        exports.plugins = (exports.plugins || []).concat([
-            new webpack.DefinePlugin({
-                'process.env': {
-                    NODE_ENV: '"production"'
-                }
-            }),
-            new webpack.LoaderOptionsPlugin({
-                minimize: true
-            })
-        ]);
         exports.optimization = {
             minimizer: [
                 new TerserPlugin({
-                    cache: true,
                     parallel: true,
-                    sourceMap: true,
                     terserOptions: {
                         // https://github.com/webpack-contrib/terser-webpack-plugin#terseroptions
                     }

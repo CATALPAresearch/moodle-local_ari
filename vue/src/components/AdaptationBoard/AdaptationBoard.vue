@@ -25,6 +25,7 @@
       <span>loading...</span>
     </div>
     <table id="table_nav" v-if="rulesLoaded">
+      <thead>
       <tr>
         <th>Active</th>
         <th>Title</th>
@@ -32,6 +33,8 @@
         <th class="p-0 m-0">Conditions</th>
         <th>Actions</th>
       </tr>
+      </thead>
+      <tbody>
       <tr v-for="rule in ruleInFilter" :key="rule.id">
         <th class="align-text-top"><input type="checkbox" v-model="rule.is_active" /></th>
         <td class="align-text-top">
@@ -137,6 +140,7 @@
             @click="$store.commit('createConditionOfNewRule', rule.id)"><i class="fa fa-plus"></i>
           </button>
         </td>
+        <td class="align-text-top">
           <ol class="p-0 m-0">
             <li class="mb-2" v-for="(action, actInd) in rule.Action">
               <b hidden>{{ actInd }}:</b>
@@ -243,6 +247,7 @@
           <button class="rule-controls right btn delete btn-link" @click="$store.commit('deleteNewRule', rule.id)">delete</button>
         </td>
       </tr>
+      </tbody>
     </table>
     <button class="btn btn-secondary" @click="$store.commit('addEmptyNewRule')">
       <i class="fa fa-plus"></i> add new rule</button>
@@ -259,7 +264,7 @@
 }
 
 #table_nav th,
-td {
+#table_nav td {
   text-align: left;
   padding: 8px;
 }

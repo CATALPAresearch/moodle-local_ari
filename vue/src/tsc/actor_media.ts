@@ -44,12 +44,12 @@ class CMediaStream{
 export class Webcam extends CMediaStream{    
 
     constructor(options?:MediaStreamConstraints){
-        options = Object.assign(options, {video: true});
+        options = Object.assign(options || {}, {video: true});
         super(options);
-    }        
+    }
 
     public async start():Promise<void>{
-        if(typeof navigator.mediaDevices !== "object" || typeof navigator.mediaDevices.getUserMedia !== "function") throw new Error("Browser does not support media devices.");       
+        if(typeof navigator.mediaDevices !== "object" || typeof navigator.mediaDevices.getUserMedia !== "function") throw new Error("Browser does not support media devices.");
         this._mediaStream = await navigator.mediaDevices.getUserMedia(this._options);
         return;
     }
@@ -90,7 +90,7 @@ export class ScreenSharing extends CMediaStream{
 
 export class Audio extends CMediaStream{
     constructor(options?:MediaStreamConstraints){
-        options = Object.assign(options, {audio: true, video: false});
+        options = Object.assign(options || {}, {audio: true, video: false});
         super(options);
     }        
 

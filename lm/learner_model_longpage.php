@@ -107,6 +107,12 @@ class LearnerModelLongpage extends LearnerModel{
         GROUP BY longpageid, sectioncount
         ;";
 
+        // Default to empty results so the loops below always see defined arrays,
+        // whether or not the longpage table has rows or the queries below throw.
+        $records_longpage_annotations = [];
+        $records_longpage_reading_progress = [];
+        $records_longpage_instances = [];
+
         try{
             if ($GLOBALS["DB"]->count_records("longpage") > 0) {
                 // TODO: post creation
@@ -118,8 +124,7 @@ class LearnerModelLongpage extends LearnerModel{
                 $records_longpage_instances = $GLOBALS["DB"]->get_records_sql($query_longpage_instances, array('course_id' => parent::$course_id));
             }
         } catch (Exception $e) {
-            parent::debug("DB error" . print_r($e) . "LINE " . __LINE__);
-            
+            parent::debug("DB error" . print_r($e, true) . "LINE " . __LINE__);
         }
 
         $countMarks = 0;

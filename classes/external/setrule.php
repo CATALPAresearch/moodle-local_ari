@@ -24,18 +24,18 @@
 
 namespace local_ari\external;
 
-use external_api;
-use external_function_parameters;
-use external_multiple_structure;
-use external_settings;
-use external_value;
-use external_single_structure;
+use core_external\external_api;
+use core_external\external_function_parameters;
+use core_external\external_multiple_structure;
+use core_external\external_settings;
+use core_external\external_value;
+use core_external\external_single_structure;
 use required_capability_exception;
 use stdClass;
+use context_course;
+use invalid_parameter_exception;
 
 defined('MOODLE_INTERNAL') || die();
-
-require_once($CFG->libdir . '/externallib.php');
 
 /**
  * Class local_ari_get_rules
@@ -58,6 +58,23 @@ class setrule extends external_api
      */
     public static function set_rule($param) {
         global $CFG, $DB, $USER;
+        require_once($CFG->dirroot . '/local/ari/lib.php');
+
+        $course_id = (int)($param['course_id'] ?? 0);
+        if (empty($course_id)) {
+            throw new invalid_parameter_exception('course_id is required.');
+        }
+
+        // Rule authoring is scoped per course: a teacher/manager with
+        // local/ari:managerules in this course, or a site-wide analytics
+        // manager (moodle/analytics:managemodels), unlike getrules.php/rule.php's
+        // runtime endpoints which every enrolled user's browser calls.
+        $context = context_course::instance($course_id);
+        self::validate_context($context);
+        if (!local_ari_can_manage_rules($course_id)) {
+            throw new required_capability_exception($context, 'local/ari:managerules', 'nopermissions', '');
+        }
+
         $debug = 'nix';
         $rule = (array)json_decode($param['rule'], true);
         $rule_id = (int)$rule['id'];

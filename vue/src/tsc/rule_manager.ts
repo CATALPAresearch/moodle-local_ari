@@ -84,12 +84,19 @@ export class RuleManager {
 
     // initial rule as an example, only for testing
     // later on the set of rules could be filtered by the current moodleContext
-    this.rules = new Rules(RuleManager.course_id).getAll();
+    // this.rules used to be assigned synchronously from getAll(), which
+    // returned before the get_rules webservice call had resolved — it worked
+    // by accident only because getAll() returned the same array object that
+    // loadRules() kept pushing into, and the setTimeout below happened to give
+    // that request enough time to land before _checkRules() ever read it.
+    new Rules(RuleManager.course_id).getAll().then((rules) => {
+      this.rules = rules;
 
-    // FIXME: locale-plugins load before course-format plugins. If we do not wait some seconds the prompts cannot be attached to DOM elements.
-    setTimeout(() => {
-      this._checkRules();
-    }, 500);
+      // FIXME: locale-plugins load before course-format plugins. If we do not wait some seconds the prompts cannot be attached to DOM elements.
+      setTimeout(() => {
+        this._checkRules();
+      }, 500);
+    });
   }
 
   /**
@@ -241,6 +248,85 @@ export class RuleManager {
   }
 
   /**
+   * Evaluate a single condition's own comparison, given the learner-model value
+   * (mkey) it reads from. Returns just that condition's truth value — the
+   * caller is responsible for combining multiple conditions (see
+   * evaluateConditions()).
+   * @param mkey The learner-model value the condition reads.
+   * @param condition
+   */
+  private _evaluateSingleCondition(mkey: any, condition: IRuleCondition): boolean {
+    switch (condition.operator) {
+      // numeric operators
+      case EOperators.Equal:
+        return mkey === condition.value;
+      case EOperators.Modolo:
+        // "mkey is a multiple of condition.value", e.g. number_of_sessions % 5
+        // === 0 to fire every 5th session. (The previous implementation took
+        // the modulo of the running AND-accumulator instead of mkey itself,
+        // which made this operator meaningless regardless of the bug below.)
+        return typeof mkey === "number" && condition.value !== 0 && mkey % condition.value === 0;
+      case EOperators.Greater:
+        return typeof mkey === "number" && mkey > condition.value;
+      case EOperators.GreaterEqual:
+        return typeof mkey === "number" && mkey >= condition.value;
+      case EOperators.Smaller:
+        return typeof mkey === "number" && mkey < condition.value;
+      case EOperators.SmallerEqual:
+        return typeof mkey === "number" && mkey <= condition.value;
+
+      // string/collection operators
+      case EOperators.Contains:
+        if (typeof mkey === "string") {
+          return mkey.includes(String(condition.value));
+        }
+        if (Array.isArray(mkey)) {
+          return mkey.indexOf(condition.value) !== -1;
+        }
+        return false;
+      case EOperators.Has:
+        // has child element
+        if (typeof mkey === "object" && mkey !== null) {
+          for (let i in mkey) {
+            if (mkey[i] == condition.value) {
+              return true;
+            }
+          }
+        }
+        return false;
+      case EOperators.Similar:
+        // TODO: text similarity, e.g. Levenshtein distance — not implemented.
+        return false;
+
+      // time operators — mkey is a unix timestamp in *seconds* (matching
+      // PHP's time()), condition.value is a number of days. Uses the absolute
+      // distance so this works for both past (e.g. "last active") and future
+      // (e.g. "due date") timestamps — otherwise an upcoming deadline several
+      // weeks out has a *negative* raw difference, which is always < any
+      // positive threshold and would wrongly match "distance < N".
+      case EOperators.DaysDistanceGreaterThan:
+      case EOperators.DaysDistanceSmallerThan: {
+        if (typeof mkey !== "number" || mkey <= 0) {
+          return false;
+        }
+        const diffDays = Math.abs(Date.now() / 1000 - mkey) / 86400;
+        return condition.operator === EOperators.DaysDistanceGreaterThan
+          ? diffDays > condition.value
+          : diffDays < condition.value;
+      }
+
+      // TODO: sum-based operators need a defined aggregation rule (sum over
+      // which dimension?) that was never specified — not implemented.
+      case EOperators.SumSmaller:
+      case EOperators.SumRecursiveSmaller:
+      case EOperators.SumGreater:
+      case EOperators.SumRecursiveGreater:
+      default:
+        return false;
+    }
+  }
+
+  /**
    * Evaluate each condition of a rule considering the data stored in the learner model
    * @param cons
    */
@@ -250,7 +336,6 @@ export class RuleManager {
   ): object {
     console.log("ARI::evaluate rule conditions", is_per_section_rule);
     let sections = ["main"];
-    let result = { main: false };
     if (is_per_section_rule == true) {
       // get all section
       for (var i = 0; i < cons.length; i++) {
@@ -277,8 +362,12 @@ export class RuleManager {
       console.log("ARICU-sections: ", sections);
     }
     // iterate over all sections
+    let result = {};
     for (var j = 0; j < sections.length; j++) {
-      // iterate over all conditions and conjugate them
+      // AND-accumulator across this rule's conditions for this section —
+      // starts true (the identity element for AND) so the first condition's
+      // own truth value is what actually carries through.
+      result[sections[j]] = true;
       for (var i = 0; i < cons.length; i++) {
         let condition = cons[i];
         let mkey = this.getLearnerModelKey(
@@ -286,75 +375,7 @@ export class RuleManager {
           condition.key,
           sections[j] == "main" ? "" : sections[j]
         );
-        switch (condition.operator) {
-          // numeric operators
-          case EOperators.Equal:
-            result[sections[j]] =
-              result[sections[j]] && mkey === condition.value ? true : false;
-            break;
-          case EOperators.Modolo:
-            result[sections[j]] =
-              result[sections[j]] % mkey === condition.value ? true : false;
-            break;
-          case EOperators.Greater:
-            result[sections[j]] =
-              result[sections[j]] && mkey > condition.value ? true : false;
-            break;
-          case EOperators.GreaterEqual:
-            result[sections[j]] =
-              result[sections[j]] && mkey > condition.value ? true : false;
-            break;
-          case EOperators.Smaller:
-            result[sections[j]] =
-              result[sections[j]] && mkey < condition.value ? true : false;
-            break;
-          case EOperators.SmallerEqual:
-            result[sections[j]] =
-              result[sections[j]] && mkey <= condition.value ? true : false;
-            break;
-
-          // string operators
-          case EOperators.Contains:
-            result[sections[j]] = false;
-            if (typeof mkey == "string") {
-              result[sections[j]] =
-                result && mkey.includes(String(condition.value)) ? true : false;
-            } else if (typeof mkey == "object") {
-              // TODO
-              //result = result && mkey.includes(condition.value);
-            }
-            break;
-          case EOperators.Has:
-            // has child element
-            result[sections[j]] = false;
-            if (typeof mkey == "object" || "array") {
-              for (let i in mkey) {
-                if (mkey[i] == condition.value) {
-                  result[sections[j]] = true;
-                  break;
-                }
-              }
-            }
-            break;
-          case EOperators.Similar:
-            // TODO: text similarity, levinstein distance
-            result[sections[j]] = false;
-            break;
-
-          // time operators
-          case EOperators.DaysDistanceGreaterThan:
-            result[sections[j]] = false;
-            if (typeof mkey == "number") {
-              const now = new Date();
-              if (Number(now) - Number(mkey) < condition.value) {
-                result[sections[j]] = true;
-              }
-            }
-            break;
-
-          default:
-            result[sections[j]] = false;
-        }
+        result[sections[j]] = result[sections[j]] && this._evaluateSingleCondition(mkey, condition);
       }
     }
     console.log("ARI::rule conditions result: ", result);

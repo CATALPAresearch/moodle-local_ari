@@ -44,8 +44,10 @@
     user_update_user($BOT, false, false);
 
     function xmldb_local_ari_install() {
-        global $CFG;    
-    }    
+        global $CFG;
+        require_once($CFG->dirroot . '/local/ari/lib.php');
+        local_ari_seed_lookup_tables();
+    }
 
 ?>
     

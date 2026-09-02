@@ -15,6 +15,7 @@ export declare class RuleManager {
     private _determineURLParameters;
     private _checkRules;
     getLearnerModelKey(context: string, key: string, section?: string): any;
+    private _evaluateSingleCondition;
     evaluateConditions(cons: IRuleCondition[], is_per_section_rule?: boolean): object;
     private _addToActionQueue;
     private _processActionQueue;

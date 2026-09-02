@@ -16,14 +16,20 @@ export class Rules {
 
     public course_id:number = -1;
     public the_rules: IRule[] = [];
+    private ready: Promise<void>;
 
     constructor(course_id:number) {
         this.course_id = course_id;
         Communication.setPluginName('local_ari');
-        this.loadRules();
+        this.ready = this.loadRules();
     }
-    
-    public getAll(): IRule[] {
+
+    // getAll() used to return this.the_rules synchronously, right after the
+    // constructor kicked off loadRules() — the webservice call hadn't resolved
+    // yet, so callers always got []. Awaiting `ready` here means callers get
+    // the actual fetched rules instead of racing the network request.
+    public async getAll(): Promise<IRule[]> {
+        await this.ready;
         return this.the_rules;
     }
 

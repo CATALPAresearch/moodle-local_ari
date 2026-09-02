@@ -20,4 +20,6 @@
     $string['fetchuserdata'] = 'Request student data';
     $string['learnermodeltask'] = 'Process learner model data';
 
+    $string['ari:managerules'] = 'Author adaptation rules and view their execution stats';
+
 ?>

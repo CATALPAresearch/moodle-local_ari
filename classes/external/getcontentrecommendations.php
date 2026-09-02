@@ -23,16 +23,16 @@
 
 namespace local_ari\external;
 
-use external_api;
-use external_function_parameters;
-use external_value;
-use external_single_structure;
+use core_external\external_api;
+use core_external\external_function_parameters;
+use core_external\external_value;
+use core_external\external_single_structure;
 use required_capability_exception;
 use stdClass;
+use context_course;
+use invalid_parameter_exception;
 
 defined('MOODLE_INTERNAL') || die();
-
-require_once($CFG->libdir . '/externallib.php');
 
 /**
  * Class local_ari_get_rules
@@ -54,71 +54,60 @@ class getcontentrecommendations extends external_api
      * @throws restricted_context_exception
      */
     public static function get_content_recommendations($data) {
-        global $USER, $DB;
+        global $CFG, $USER, $DB;
+        require_once($CFG->dirroot . '/local/ari/lib.php');
         $course_id = $data['course_id'];
         $requests = $data['requests'];
+
+        // Recommendations are delivered to every enrolled user as an adaptation
+        // action, so this checks course access rather than the manager-only
+        // moodle/analytics:managemodels capability used for rule authoring/reporting.
+        if (empty($course_id)) {
+            throw new invalid_parameter_exception('course_id is required.');
+        }
+        require_login($course_id, false, null, false, true);
+        $context = context_course::instance($course_id);
+        self::validate_context($context);
+
         $result = [];
         $debug = 'nix';
-        $query = '';
         foreach($requests as $type => $req){
             switch($type){
                 case "rec.safran-like-completed-assignments":  // vertiefe Wissen mit SA, die ähnlich zu den bereits bearbeiteten EAs sind
-                    $query = "
-                    SELECT DISTINCT
-                        -- a2.id,
-                        a2.instance_id,
-                        a2.instance_url_id,
-                        aa1.keyword AS search_term,
-                        a2.component,
-                        aa1.document_frequency AS score1,
-                        a2.document_frequency AS score2
-                    FROM (
+                    $candidatesql = "
                         SELECT
                             a1.course_id, a1.keyword, a1.id, a1.document_frequency, a1.instance_url_id
-                        FROM mthreeeleven_assign a
-                            LEFT JOIN mthreeeleven_assign_grades ag ON a.id = ag.assignment
-                            LEFT JOIN mthreeeleven_assign_submission asub ON a.id = asub.assignment
-                            LEFT JOIN mthreeeleven_course_modules cm ON a.id = cm.instance
-                            LEFT JOIN mthreeeleven_modules m ON m.id = cm.module 
-                            LEFT JOIN mthreeeleven_course_sections cs ON cm.section = cs.id
-                            JOIN mthreeeleven_ari_content_model a1 ON a1.instance_id = cm.instance
-                        WHERE 
-                            a1.course_id = :course:id AND
-                            ag.userid = :user_id AND 
-                            -- asub.status = 'submitted' AND 
-                            asub.latest = 1 AND 
+                        FROM {assign} a
+                            LEFT JOIN {assign_grades} ag ON a.id = ag.assignment
+                            LEFT JOIN {assign_submission} asub ON a.id = asub.assignment
+                            LEFT JOIN {course_modules} cm ON a.id = cm.instance
+                            LEFT JOIN {modules} m ON m.id = cm.module
+                            LEFT JOIN {course_sections} cs ON cm.section = cs.id
+                            JOIN {ari_content_model} a1 ON a1.instance_id = cm.instance
+                        WHERE
+                            a1.course_id = :course_id AND
+                            ag.userid = :user_id AND
+                            asub.latest = 1 AND
                             m.name = :input_component AND
                             cm.visibleoncoursepage = 1 AND
                             m.visible = 1 AND
                             cs.visible = 1
                         ORDER BY a1.document_frequency DESC
                         LIMIT 20
-                        ) as aa1
-                    JOIN mthreeeleven_ari_content_model a2 ON a2.keyword = aa1.keyword
-                    WHERE 
-                        aa1.id <> a2.id AND
-                        a2.course_id=aa1.course_id AND
-                        aa1.instance_url_id <> a2.instance_url_id AND
-                        a2.component = :output_component
-                    ORDER BY aa1.document_frequency, a2.document_frequency DESC
-                    LIMIT :number_of_results
-                    ;";
-                    $transaction = $DB->start_delegated_transaction();
-                    $res = $DB->get_records_sql($query, [
-                        'user_id' => $USER->id,
+                    ";
+                    $candidates = local_ari_find_similar_content($candidatesql, [
                         'course_id' => $course_id,
+                        'user_id' => $USER->id,
                         'input_component' => $req['input_component'],
-                        'output_component' => $req['output_component'],
-                        'number_of_results' => $req['number_of_results']
-                    ]);
-                    $transaction->allow_commit();
-                    
-                    if(isset($res)){
-                        foreach($res as $r){
+                    ], 20);
 
-                        }
-                    }
-                    
+                    $outputcomponent = $req['output_component'];
+                    $numberofresults = (int)$req['number_of_results'];
+                    $matches = array_values(array_filter($candidates, function ($row) use ($outputcomponent) {
+                        return $row->component === $outputcomponent;
+                    }));
+                    $result[$type] = array_slice($matches, 0, $numberofresults);
+
                     break;
                 case "rec.safran-like-not-completed-assignments": // bearbeite SA, die ähnlich zu den noch nicht bearbeiteten EA sind.
                     break; 

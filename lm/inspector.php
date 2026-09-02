@@ -105,7 +105,7 @@ echo "<div></div>";
 echo "<div><strong>Select Course:</strong></div>";
 echo "<select class='form-select mr-2' id='courseSelect' style='color: #222; background-color: lightblue; appearance: menulist!important;'>";
 foreach ($courses as $key => $singleCourse) {
-    echo "<option value =" . $key . ">" . $key . ": " . $singleCourse . "</option>";
+    echo "<option value=\"" . (int)$key . "\">" . (int)$key . ": " . htmlspecialchars($singleCourse) . "</option>";
 }
 echo "</select>";
 echo "<button id='fetchUsers' onclick='fetchUsers()'>FetchUsers</button>";

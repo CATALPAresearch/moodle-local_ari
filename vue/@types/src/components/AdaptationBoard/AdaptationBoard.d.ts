@@ -1,6 +1,6 @@
-import { ETargetContext, EOperators, ERuleActor, IRule, EActionType, EActionCategory, EActionAugmentation, ETiming } from '@/tsc/rules';
+import { ETargetContext, EOperators, ERuleActor, IRule, IRuleCondition, EActionType, EActionCategory, EActionAugmentation, ETiming } from '@/tsc/rules';
 import 'vue-multiselect/dist/vue-multiselect.min.css';
-declare const _default: import("vue").DefineComponent<{}, unknown, {
+declare const _default: import("vue").DefineComponent<{}, {}, {
     selected: null;
     rulesLoaded: boolean;
     contextFilter: string;
@@ -23,6 +23,21 @@ declare const _default: import("vue").DefineComponent<{}, unknown, {
         value: any;
     }[];
     getAllCourses: import("vuex").ActionMethod;
-}, {}, import("vue/types/v3-component-options").ComponentOptionsMixin, import("vue/types/v3-component-options").ComponentOptionsMixin, {}, string, Readonly<import("vue").ExtractPropTypes<{}>>, {}>;
+}, {
+    fetchAllRuleExecutions(): void;
+    getExecutionCount(id: number): number;
+    getConditionValue: (condition: IRuleCondition) => any;
+    convertTimestampToDate: (timestamp: number) => string;
+    fetchRules: () => Promise<void>;
+    editRule(id: number): void;
+    setCourseId(event: any): void;
+    getCourseId: import("vuex").Computed;
+    getCourses: import("vuex").Computed;
+}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {}, string, import("vue").PublicProps, Readonly<{}> & Readonly<{}>, {}, {}, {
+    Multiselect: import("vue").DefineComponent<import("vue-multiselect").ComponentProps, {}, {}, {}, {
+        activate(): void;
+        deactivate(): void;
+    }, import("vue").DefineComponent<import("vue-multiselect").MultiselectMixinProps> | import("vue").DefineComponent<import("vue-multiselect").PointerMixinProps>>;
+}, {}, string, import("vue").ComponentProvideOptions, true, {}, any>;
 export default _default;
 //# sourceMappingURL=../../../../@maps/src/components/AdaptationBoard/AdaptationBoard.d.ts.map

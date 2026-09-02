@@ -1,8 +1,9 @@
 export declare class Rules {
     course_id: number;
     the_rules: IRule[];
+    private ready;
     constructor(course_id: number);
-    getAll(): IRule[];
+    getAll(): Promise<IRule[]>;
     loadRules(): Promise<void>;
     loadTestingRules(): void;
     ruleConsistencyCheck(): Boolean;

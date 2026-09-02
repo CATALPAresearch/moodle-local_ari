@@ -23,16 +23,15 @@
 
 namespace local_ari\external;
 
-use external_api;
-use external_function_parameters;
-use external_value;
-use external_single_structure;
+use core_external\external_api;
+use core_external\external_function_parameters;
+use core_external\external_value;
+use core_external\external_single_structure;
 use required_capability_exception;
 use stdClass;
+use context_course;
 
 defined('MOODLE_INTERNAL') || die();
-
-require_once($CFG->libdir . '/externallib.php');
 
 /**
  * Class local_ari_get_rules
@@ -57,13 +56,27 @@ class getrules extends external_api
         global $CFG, $DB;
         $debug = 'nix';
 
+        $course_id = $param['course_id'] ?? null;
+        if (empty($course_id)) {
+            // The AdaptationBoard mounts with course_id 0 before the user picks a
+            // course from its dropdown — nothing to check access against yet.
+            return array('data' => json_encode([]));
+        }
+
+        // Rules are consumed by every enrolled user's browser (the adaptation engine
+        // evaluates them client-side), not only by course managers, so this checks
+        // course access rather than the manager-only moodle/analytics:managemodels
+        // capability used for authoring rules in setrule.php.
+        require_login($course_id, false, null, false, true);
+        $context = context_course::instance($course_id);
+        self::validate_context($context);
+
         // extract and load data
         $query_rules = "
             SELECT *
             FROM {ari_rule} r
+            WHERE r.course_id = :course_id
             ;";
-            //-- WHERE 
-            //-- r.course_id = :course_id
         $query_conditions = "
             SELECT rc.id, rc.rule_id, rc.source_context_id, rc.lm_key, rc.lm_value, o.name as operator
             FROM {ari_rule_condition} rc
@@ -98,7 +111,7 @@ class getrules extends external_api
             ;";
 
         
-        $rules = $DB->get_records_sql($query_rules);//, array('course_id' => $param['course_id']));
+        $rules = $DB->get_records_sql($query_rules, array('course_id' => $course_id));
         $conditions = $DB->get_records_sql($query_conditions);
         $actions = $DB->get_records_sql($query_actions);
         
@@ -117,6 +130,12 @@ class getrules extends external_api
         }
 
         foreach($conditions as $key => $c){
+            // Conditions/actions are fetched unfiltered by course above, so skip anything
+            // whose rule_id wasn't in this course's $rules — otherwise another course's
+            // conditions/actions would leak into $result for a rule id that collides.
+            if (!isset($result['rule' . $c->rule_id])) {
+                continue;
+            }
             $source_context = $DB->get_record_sql("SELECT name FROM {ari_rule_source_context} WHERE id=:id", ['id' => $c->source_context_id]);
             $condition = [
                 "id" => $c->id,
@@ -125,17 +144,14 @@ class getrules extends external_api
                 "value" => $c->lm_value,
                 "operator" => $c->operator,
             ];
-            
-            if(isset($result['rule' . $c->rule_id]["Condition"]) == false){
-                $result['rule' . $c->rule_id]["Condition"] = [];
-                array_push($result['rule' . $c->rule_id]["Condition"], $condition);
-            }else{
-                array_push($result['rule' . $c->rule_id]["Condition"], $condition);
-            }     
+            array_push($result['rule' . $c->rule_id]["Condition"], $condition);
         }
         // TODO: Some DB fields are missing
         foreach($actions as $key => $a){
-            $action = [    
+            if (!isset($result['rule' . $a->rule_id])) {
+                continue;
+            }
+            $action = [
                 "id" => $a->id,
                 "actor" => $a->actor,
                 "type" => $a->action_type,
@@ -152,13 +168,7 @@ class getrules extends external_api
                 "priority" =>  $a->priority,
                 "repetitions" => $a->repetitions,
             ];
-            
-            if(isset($result['rule' . $a->rule_id]["Action"]) == false){
-                $result['rule' . $a->rule_id]["Action"] = [];
-                array_push($result['rule' . $a->rule_id]["Action"], $action);
-            }else{
-                array_push($result['rule' . $a->rule_id]["Action"], $action);
-            } 
+            array_push($result['rule' . $a->rule_id]["Action"], $action);
         }
         //return array('data' => json_encode($debug));
         return array(

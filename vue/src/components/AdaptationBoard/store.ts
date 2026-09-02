@@ -1,6 +1,5 @@
 // @ts-nocheck
-import Vue from "vue";
-import Vuex from "vuex";
+import { createStore } from "vuex";
 import {
   ETargetContext,
   EOperators,
@@ -14,8 +13,6 @@ import {
 } from "@/tsc/rules";
 import Communication from '../../../scripts/communication';
 
-Vue.use(Vuex);
-
 /*
 interface RootState {
   message: string;
@@ -26,7 +23,7 @@ const state: RootState = {
 };
 */
 
-const store = new Vuex.Store({
+const store = createStore({
   state: {
     courses: [],
     existingRules: [] as IRule[],
@@ -83,7 +80,7 @@ const store = new Vuex.Store({
       let newRule: IRule = {
         id: Math.round(Math.random() * 947),
         title: "<title>",
-        course_id: this.$store.getters.getCourseId,
+        course_id: this.getters.getCourseId,
         is_active: false,
         is_per_section_rule: false, // apply rule on every section of the course
         // perType: [EActionCategory.COMPETENCY], // apply rule to all activities of this type

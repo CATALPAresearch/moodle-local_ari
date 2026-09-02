@@ -23,16 +23,15 @@
 
 namespace local_ari\external;
 
-use external_api;
-use external_function_parameters;
-use external_value;
-use external_single_structure;
+use core_external\external_api;
+use core_external\external_function_parameters;
+use core_external\external_value;
+use core_external\external_single_structure;
 use required_capability_exception;
 use stdClass;
+use context_system;
 
 defined('MOODLE_INTERNAL') || die();
-
-require_once($CFG->libdir . '/externallib.php');
 
 /**
  * Class local_ari_get_courses
@@ -46,15 +45,22 @@ class getcourses extends external_api
     public static function get_courses()
     {
         global $DB;
-        $debug = 'nix';
 
-        // extract and load data
-        $query = "
-            SELECT id, shortname, fullname
-            FROM {course} r
-            ;";
+        $context = context_system::instance();
+        self::validate_context($context);
 
-        $res = $DB->get_records_sql($query);
+        // Site-wide analytics managers see every course; everyone else (course
+        // teachers) only sees courses where they hold local/ari:managerules.
+        if (has_capability('moodle/analytics:managemodels', $context)) {
+            $query = "
+                SELECT id, shortname, fullname
+                FROM {course} r
+                ;";
+            $res = $DB->get_records_sql($query);
+        } else {
+            $res = get_user_capability_course('local/ari:managerules', null, false, 'shortname, fullname') ?: [];
+        }
+
         $courses = [];
         foreach ($res as $key => $c) {
             array_push($courses, [

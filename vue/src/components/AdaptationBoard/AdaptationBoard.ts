@@ -32,10 +32,8 @@ export default defineComponent({
         this.$store.dispatch('getAllCourses');
         this.$store.commit('setCourseId', 0); // default
         console.log('board ', 1);
-        // @ts-expect-error
         this.fetchRules();
         console.log('board ', 2);
-        // @ts-expect-error
         this.fetchAllRuleExecutions();
     },
 
@@ -53,7 +51,7 @@ export default defineComponent({
         // Fetch all rule executions from database
         fetchAllRuleExecutions():void {
             Communication.webservice("get_rule_execution", {
-                data: {},
+                data: { course_id: this.$store.getters.getCourseId },
             }).then((response) => {
                 let json = JSON.parse(response.data);
                 this.executions = json;
@@ -92,8 +90,9 @@ export default defineComponent({
         },
 
         // Fetch all rules from static typescript file
-        fetchRules: function() {
-            store.commit('createExistingRules', (new Rules(this.$store.getters.getCourseId)).getAll());
+        fetchRules: async function() {
+            const rules = await (new Rules(this.$store.getters.getCourseId)).getAll();
+            store.commit('createExistingRules', rules);
             this.rulesLoaded = true;
         },
 
@@ -105,7 +104,11 @@ export default defineComponent({
         },
 
         setCourseId(event){
-            this.$store.commit('setCourseId', event.target.value); 
+            this.$store.commit('setCourseId', event.target.value);
+            // Rules/executions are now scoped server-side by course_id, so the
+            // board must reload them whenever the selected course changes.
+            this.fetchRules();
+            this.fetchAllRuleExecutions();
         }
         
     },

@@ -32,13 +32,13 @@ class LearnerModelSafran extends LearnerModel {
         cs.name as section_title,
         question.question_title,
         
-        (SELECT SUM(sa.achived_points_percentage) FROM {safran_q_attempt} sa WHERE sa.status='request_feedback') as rel_scores,
+        (SELECT SUM(sa.achived_points_percentage) FROM {safran_q_attempt} sa WHERE sa.status='request_feedback' AND sa.questionid = question.id) as rel_scores,
         (SELECT count(sa.id) FROM {safran_q_attempt} sa WHERE sa.status='open_task_from_list' AND sa.questionid = question.id) as views,
         (SELECT count(sa.id) FROM {safran_q_attempt} sa WHERE sa.status='repeat_same_task' AND sa.questionid = question.id) as repeat_same,
         (SELECT count(sa.id) FROM {safran_q_attempt} sa WHERE sa.status='request_feedback' AND sa.questionid = question.id) as attempts,
-        
+
         (SELECT count(sa.id) FROM {safran_q_attempt} sa WHERE sa.status='request_feedback' AND sa.questionid = question.id) as max_score,
-        (SELECT SUM(sa.achived_points_percentage) FROM {safran_q_attempt} sa WHERE sa.status='request_feedback') as achieved_scores,
+        (SELECT SUM(sa.achived_points_percentage) FROM {safran_q_attempt} sa WHERE sa.status='request_feedback' AND sa.questionid = question.id) as achieved_scores,
         
         -- (SELECT count(cmm.id) from mthreeeleven_course_modules cmm JOIN mthreeeleven_modules m ON m.id = cmm.module WHERE m.name = 'safran' AND cmm.course=cm.course AND cmm.section = cm.section AND cmm.visible = 1 AND cm.visible = 1) number_of_quizes,
         (SELECT COUNT(id) FROM  {safran_question} WHERE safranid=safran.id) AS number_of_tasks,

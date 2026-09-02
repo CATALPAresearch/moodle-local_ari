@@ -23,18 +23,18 @@
 
 namespace local_ari\external;
 
-use external_api;
-use external_function_parameters;
-use external_multiple_structure;
-use external_settings;
-use external_value;
-use external_single_structure;
+use core_external\external_api;
+use core_external\external_function_parameters;
+use core_external\external_multiple_structure;
+use core_external\external_settings;
+use core_external\external_value;
+use core_external\external_single_structure;
 use required_capability_exception;
 use stdClass;
+use context_course;
+use invalid_parameter_exception;
 
 defined('MOODLE_INTERNAL') || die();
-
-require_once($CFG->libdir . '/externallib.php');
 
 /**
  * Class rule
@@ -49,7 +49,10 @@ class rule extends external_api
     {
         return new external_function_parameters(
             array('data' => new external_single_structure(
-                array('rule_id' => new external_value(PARAM_INTEGER, '', VALUE_OPTIONAL),)
+                array(
+                    'course_id' => new external_value(PARAM_INTEGER, ''),
+                    'rule_id' => new external_value(PARAM_INTEGER, '', VALUE_OPTIONAL),
+                )
             ))
         );
     }
@@ -65,13 +68,35 @@ class rule extends external_api
     }
     public static function get_rule_execution($data)
     {
-        global $DB;
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/local/ari/lib.php');
 
-        $query = "SELECT rule_id, count, user_id FROM {ari_response_rule_execution}";// WHERE rule_id = :rule_id ;";
-        $res = $DB->get_records_sql($query, array(
-            //'rule_id' => $data['rule_id'],
-            //'execution_date' => $data['execution_date'],
-        ));
+        $course_id = (int)($data['course_id'] ?? 0);
+        if (empty($course_id)) {
+            // The AdaptationBoard mounts with course_id 0 before the user picks a
+            // course from its dropdown — nothing to check access against yet.
+            return array('data' => json_encode([]));
+        }
+
+        // Execution stats are dashboard/reporting data for this course's teachers/
+        // managers, unlike set_rule_execution() below which every enrolled user's
+        // browser calls.
+        $context = context_course::instance($course_id);
+        self::validate_context($context);
+        if (!local_ari_can_manage_rules($course_id)) {
+            throw new required_capability_exception($context, 'local/ari:managerules', 'nopermissions', '');
+        }
+
+        $rule_id = $data['rule_id'] ?? null;
+        $params = ['course_id' => $course_id];
+        $where = 'WHERE course_id = :course_id';
+        if (!empty($rule_id)) {
+            $where .= ' AND rule_id = :rule_id';
+            $params['rule_id'] = $rule_id;
+        }
+
+        $query = "SELECT rule_id, count, user_id FROM {ari_response_rule_execution} $where";
+        $res = $DB->get_records_sql($query, $params);
         return array('data' => json_encode($res));
     }
 
@@ -102,7 +127,19 @@ class rule extends external_api
     {
         global $USER, $CFG, $DB;
         $date = new \DateTime('now');
-    
+
+        // Every enrolled user's browser calls this to record their own rule
+        // execution (the write is scoped to $USER->id below), so this only checks
+        // course access, not the manager-only moodle/analytics:managemodels
+        // capability used for rule authoring/reporting elsewhere in this class.
+        $course_id = (int)($data['course_id'] ?? 0);
+        if (empty($course_id)) {
+            throw new invalid_parameter_exception('course_id is required.');
+        }
+        require_login($course_id, false, null, false, true);
+        $context = context_course::instance($course_id);
+        self::validate_context($context);
+
         $rule_exec = $DB->get_record('ari_response_rule_execution', [
             "user_id" => (int)$USER->id,
             "course_id" => (int)$data["course_id"],
