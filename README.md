@@ -1,20 +1,3 @@
-<!--
-
-TODO:
-- handle the SQL seed better. Handle the modul_name_ids to collect the current id mappings for source and targets
-
-
-- implement the content model in php
-
-- refactor the webservices
-
-- define a learner model task for storing user-related learner modes every day or week
-
-- provide a demo
-
-
--->
-
 <br>
 <div align="center">
 
@@ -25,9 +8,7 @@ TODO:
 <br>
 <h1 align="center">ARI: Adaptation Rule Interface</h1>
 
-## _ARI_ is a Moodle local plugin for ....
-
-_ARI_ (local_ari) xxx
+_ARI_ (local_ari) is a Moodle local plugin that lets course teams define **adaptation rules**: conditions evaluated against a per-user, per-course learner model, paired with actions — prompts, messages, style changes, and more — that fire once those conditions are met. It adds lightweight, rule-based interventions and nudges to any Moodle course without changing the course content itself.
 
 <p align="center" style="font-size:1.4em; font-weight:bold;">
   <a href="#key-features">Key Features</a> •
@@ -146,10 +127,19 @@ Compliance
 **Roadmap**
 
 - Extend the controller to let the backend access the different classes over the communication
+- handle the SQL seed better. Handle the modul_name_ids to collect the current id mappings for source and targets
+- implement the content model in php
+- refactor the webservices
+- define a learner model task for storing user-related learner modes every day or week
+- provide a demo
 
 **Limitations**
 
-- xxx
+- Rule conditions can currently only reference per-activity learner model data (e.g. `mod_quiz`, `mod_assign`); course-level aggregates (total time spent, session count, etc.) are not yet exposed as a condition source.
+- Condition threshold values are whole numbers; ratio-based conditions (e.g. "average score below 50%") cannot be expressed yet.
+- A few operators (`similar`, the `sum()`/`sumR()` family) and the "augmentations" system (e.g. injecting related-resource recommendations or LLM-generated text into an action) are only partially implemented.
+- Keyword extraction for the Content Model runs offline in Python (spaCy's German NLP pipeline) and is imported into Moodle as a separate step — it is not computed live and does not consider semantics or cross-language similarity.
+- The rule engine, actors, and sensors (TypeScript/Vue) do not yet have automated test coverage.
 
 ## How To Use
 
@@ -157,7 +147,7 @@ For installation you should use your terminal.
 
 ```bash
 # 1. Clone the repository into the 'local' folder of your Moodle instance:
-git clone https://gitlab.pi6.fernuni-hagen.de/aple/entwicklung/local-ari
+git clone https://github.com/CATALPAresearch/moodle-local_ari
 
 # 2. Rename the plugin folder
 mv local-ari ari
@@ -183,11 +173,11 @@ php admin/cli/upgrade.php
 - purge all caches in Moodle
 
 **Plugin Settings**
-xxx
 
-## Download
+_ARI_ has no configurable settings page. Access is controlled entirely through Moodle capabilities:
 
-You can [download](https://github.com/catalparesearch/mod_longpage/releases/tag/latest) the latest installable version of _Longpage_ for Moodle 3.11.
+- `moodle/analytics:managemodels` — site-wide access to the Adaptation Rule Board, Learner Model, and Content Model pages.
+- `local/ari:managerules` — course-scoped rule authoring, granted by default to the Teacher (editing) and Manager roles.
 
 ## Getting into Development
 
@@ -196,16 +186,10 @@ You can [download](https://github.com/catalparesearch/mod_longpage/releases/tag/
 cd vue
 npm run watch
 
-# update the tag
-git tag -d ws2223 && git push --delete origin ws2223 && git tag ws2223 && git push origin ws2223
-
 # Upload the code to your test or production system
 $ rsync -r ./* aple-test:/var/moodle/htdocs/moodle/local/ari/ --exclude={'.env','node_modules','*.git','.DS_Store','.gitignore','.vscode'}
 ```
 
-## Emailware
-
-_Longpage_ is an [emailware](https://en.wiktionary.org/wiki/emailware). Meaning, if you liked using this plugin or it has helped you in any way, I'd like you send me an email at <niels.seidel@fernuni-hagen.de> about anything you'd want to say about this software. I'd really appreciate it!
 
 ## Credits
 
@@ -216,22 +200,21 @@ This software uses the following open source packages:
 
 ## Related
 
-- xxx
+none
 
 ## Citation
 
 **Cite this software:**
 
-tba. xxx
+tba.
 
 **Research articles and datasets about Longpage:**
 
-xxx
+- Seidel, N. (2025). Architecture for Gradually AI-teamed Adaptation Rules in Learning Management Systems. Proceedings of the 17th International Conference on Computer Supported Education - Volume 1: CSEDU, 243–254. https://doi.org/10.5220/0013215800003932
 
 ## You may also like ...
 
 - [format_serial3](https//github.com/catalparesearch/format_serial3) - Learning Analytics Dashboard for Moodle Courses
-- [mod_usenet](https//github.com/catalparesearch/mod_usenet) - Usenet client for Moodle
 - [mod_longpage](https//github.com/catalparesearch/mod_longpage) - Support reading of long texts
 - [mod_hypercast](https://github.com/nise/mod_hypercast) - Hyperaudio player for course texts supporting audio cues, text2speech conversion, text comments, and collaborative listining experiences
 
