@@ -10,6 +10,27 @@
     */
 
     $functions = array(
+        // Learner model: the menu of keys, and the values of selected keys (ws/learner_model.php).
+        'local_ari_get_learner_model_manifest' => array(
+            'classname'   => 'local_ari_ws_learner_model',
+            'methodname'  => 'get_manifest',
+            'classpath'   => 'local/ari/ws/learner_model.php',
+            'description' => 'Keys of the learner model with type, unit and description.',
+            'type'        => 'read',
+            'ajax'        => true,
+            'loginrequired' => true
+        ),
+        'local_ari_get_learner_model_values' => array(
+            'classname'   => 'local_ari_ws_learner_model',
+            'methodname'  => 'get_values',
+            'classpath'   => 'local/ari/ws/learner_model.php',
+            'description' => 'Values of selected learner model keys for a user in a course.',
+            'type'        => 'read',
+            'ajax'        => true,
+            'loginrequired' => true,
+            'capabilities' => 'local/ari:readlearnermodel'
+        ),
+
         'local_ari_sendSystemMessage' => array(
             'classname'   => 'local_ari_external',
             'methodname'  => 'sendSystemMessage',

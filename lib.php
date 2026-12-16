@@ -248,4 +248,71 @@
         return ['imported' => $imported, 'skipped' => $skipped];
     }
 
+    /**
+     * Start/end of a semester given as code (SS22, WS23, ...).
+     * SS runs 1 April to 1 October, WS 1 October to 1 April of the next year.
+     *
+     * @param string $code
+     * @return array|null ['from' => DateTimeImmutable, 'to' => DateTimeImmutable (exclusive)] or null if invalid
+     */
+    function local_ari_semester_bounds($code) {
+        if (!preg_match('/^(SS|WS)(\d{2})$/', $code, $m)) {
+            return null;
+        }
+        $tz = new \DateTimeZone('Europe/Berlin');
+        $year = 2000 + (int)$m[2];
+        if ($m[1] === 'SS') {
+            return [
+                'from' => new \DateTimeImmutable("{$year}-04-01", $tz),
+                'to'   => new \DateTimeImmutable("{$year}-10-01", $tz),
+            ];
+        }
+        return [
+            'from' => new \DateTimeImmutable("{$year}-10-01", $tz),
+            'to'   => new \DateTimeImmutable(($year + 1) . "-04-01", $tz),
+        ];
+    }
+
+    /**
+     * Semester codes for selection lists, newest first: the upcoming semester,
+     * then the current one, then all earlier ones back to $firstyear.
+     *
+     * @param int $firstyear First year to include (its summer semester is the last entry)
+     * @param \DateTimeImmutable|null $now
+     * @return array code => role ('upcoming', 'current' or '')
+     */
+    function local_ari_semester_options($firstyear = 2018, $now = null) {
+        $now = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('Europe/Berlin'));
+        $year = (int)$now->format('Y');
+        $month = (int)$now->format('n');
+        // Current semester as [type, year].
+        if ($month >= 10) {
+            $current = ['WS', $year];
+        } else if ($month >= 4) {
+            $current = ['SS', $year];
+        } else {
+            $current = ['WS', $year - 1];
+        }
+        // Step one semester ahead to the upcoming one.
+        $sem = $current[0] === 'SS' ? ['WS', $current[1]] : ['SS', $current[1] + 1];
+
+        $options = [];
+        $first = true;
+        while ($sem[1] >= $firstyear) {
+            $code = $sem[0] . substr((string)$sem[1], -2);
+            if ($first) {
+                $options[$code] = 'upcoming';
+                $first = false;
+            } else if ($sem === $current) {
+                $options[$code] = 'current';
+            } else {
+                $options[$code] = '';
+            }
+            // Step one semester back.
+            $sem = $sem[0] === 'WS' ? ['SS', $sem[1]] : ['WS', $sem[1] - 1];
+        }
+        return $options;
+    }
+
+
 ?>

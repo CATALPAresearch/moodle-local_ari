@@ -161,13 +161,8 @@ class LearnerModel{
             
             // Check if it's a semester code (WS22, SS23, etc.)
             if (preg_match('/^(WS|SS)\d{2}$/', $this->timePeriod)) {
-                if (!isset($this->periodArray[$this->timePeriod])) {
-                    $msg = 'Invalid semester period: ' . $this->timePeriod;
-                    error_log($msg);
-                    throw new moodle_exception('error', '', '', $msg);
-                }
-                
-                $period = $this->periodArray[$this->timePeriod];
+                // Same bounds as everywhere in local_ari: SS 1 April - 1 October, WS 1 October - 1 April (Berlin).
+                $period = local_ari_semester_bounds($this->timePeriod);
                 $this->time_period_start = $period['from']->format("U");
                 $this->time_period_end = $period['to']->format("U");
                 
@@ -211,6 +206,10 @@ class LearnerModel{
             
             self::$activity_array["user"]["semester_from"] = (int)$this->time_period_start;
             self::$activity_array["user"]["semester_to"] = (int)$this->time_period_end;
+        } else {
+            // No period: everything (the components filter on time_period_start <= t < time_period_end).
+            $this->time_period_start = 0;
+            $this->time_period_end = PHP_INT_MAX;
         }
     }
 
@@ -268,29 +267,45 @@ class LearnerModel{
      * Assembles default entries of the learner model for a single component or the overall course
      */
     function get_default_entries($component_name){
-        
+
         [$first_access, $last_access] = $this->get_first_last_access($component_name);
         $logs = $this->get_log_records($component_name);
-        [$number_of_sessions, $time_spent, $active_days, $activity_span, $activity_sequence_last_7_days] = $this->get_activity_stats($logs);
-        $last_activity = $this->get_last_activity();
+        [$number_of_sessions, $time_spent, $active_days, $activity_span, $activity_sequence_last_7_days,
+            $mean_session_length, $sd_session_length] = $this->get_activity_stats($logs);
+        $last_activity = $this->get_last_activity($component_name);
 
         if($component_name == ""){
             $component_name = "course";
         }
-        self::$activity_array[$component_name]["first_access"] = $first_access;
-        self::$activity_array[$component_name]["first_access_date"] = Date("d.m.y, H:i:s", $first_access);
-        self::$activity_array[$component_name]["last_access"] = $last_access;
-        self::$activity_array[$component_name]["last_access_date"] = Date("d.m.y, H:i:s", $last_access);
-        self::$activity_array[$component_name]["last_access_days_ago"] = (int)(new DateTime())->diff(new DateTime(Date("d.m.Y", $last_access)))->format("%a");
+        // Without any event there is no first or last access: null, not the Unix epoch.
+        $date = fn($t) => $t ? Date("d.m.y, H:i:s", $t) : null;
+        self::$activity_array[$component_name]["first_access"] = $first_access ?: null;
+        self::$activity_array[$component_name]["first_access_date"] = $date($first_access);
+        self::$activity_array[$component_name]["last_access"] = $last_access ?: null;
+        self::$activity_array[$component_name]["last_access_date"] = $date($last_access);
+        self::$activity_array[$component_name]["last_access_days_ago"] = $last_access
+            ? (int)(new DateTime())->diff(new DateTime(Date("d.m.Y", $last_access)))->format("%a") : null;
         self::$activity_array[$component_name]["number_of_sessions"] = (int)$number_of_sessions;
-        self::$activity_array[$component_name]["mean_session_length"] = "xxx"; //(double)mean_session_length;
-        self::$activity_array[$component_name]["sd_session_length"] = "xxx"; //(double)sd_session_length;
+        self::$activity_array[$component_name]["mean_session_length"] = $mean_session_length;
+        self::$activity_array[$component_name]["sd_session_length"] = $sd_session_length;
         self::$activity_array[$component_name]["total_time_spent"] = $time_spent;
-        self::$activity_array[$component_name]["total_time_spent_hms"] = Date("H:i:s", $time_spent);
+        self::$activity_array[$component_name]["total_time_spent_hms"] = sprintf('%d:%02d:%02d',
+            intdiv($time_spent, 3600), intdiv($time_spent % 3600, 60), $time_spent % 60);
         self::$activity_array[$component_name]["active_days"] = $active_days;
         self::$activity_array[$component_name]["activity_span"] = $activity_span;
         self::$activity_array[$component_name]["activity_sequence_last7days"] = $activity_sequence_last_7_days;
         self::$activity_array[$component_name]["last_activity"] = $last_activity;
+    }
+
+    /**
+     * Condition on timecreated for the requested period (empty without a period).
+     */
+    function period_condition($prefix = ""){
+        if ($this->time_period_end >= PHP_INT_MAX && $this->time_period_start <= 0) {
+            return "";
+        }
+        return " AND {$prefix}timecreated >= " . (int)$this->time_period_start .
+            " AND {$prefix}timecreated < " . (int)$this->time_period_end . " ";
     }
 
 
@@ -304,25 +319,30 @@ class LearnerModel{
             'course' => ['class' => 'LearnerModelCourse', 'required' => true],
             
             // third party activity plugins
-            'longpage' => ['class' => 'LearnerModelLongpage', 'plugin' => 'longpage'],
-            'safran' => ['class' => 'LearnerModelSafran', 'plugin' => 'safran'],
-            'hypervideo' => ['class' => 'LearnerModelHypervideo', 'plugin' => 'hypervideo'],
-            'serial' => ['class' => 'LearnerModelSerial', 'plugin' => 'serial3'],
+            'longpage' => ['class' => 'LearnerModelLongpage', 'plugin' => 'mod_longpage'],
+            // Disabled for now (2026-12-16): Safran is not used in the course; set 'enabled' => true to restore.
+            'safran' => ['class' => 'LearnerModelSafran', 'plugin' => 'mod_safran', 'enabled' => false],
+            'hypervideo' => ['class' => 'LearnerModelHypervideo', 'plugin' => 'mod_hypervideo'],
+            'serial' => ['class' => 'LearnerModelSerial', 'plugin' => 'format_serial3'],
 
             // non-Moodle date
-            'university' => ['class' => 'LearnerModelUniversityData', 'required' => true],
+            // Enrolment data from the university, disabled for now (2026-12-16); set 'enabled' => true to restore.
+            'university' => ['class' => 'LearnerModelUniversityData', 'required' => true, 'enabled' => false],
         ];
     }
 
     private function build_model_components() {
         foreach ($this->get_model_components() as $key => $config) {
-            if (isset($config['plugin']) ) {
+            if (($config['enabled'] ?? true) === false) {
                 continue;
             }
-            
+            // Third-party components only where their plugin is installed.
+            if (isset($config['plugin']) && core_plugin_manager::instance()->get_plugin_info($config['plugin']) === null) {
+                continue;
+            }
+
             $class = $config['class'];
             if (class_exists($class)) {
-                error_log($key);
                 $instance = new $class();
                 $instance->build_model();
             }
@@ -338,7 +358,7 @@ class LearnerModel{
         if($component != ""){
             $component = " AND component='". $component . "'";
         }
-        $addTimePeriodToQuery = self::$addTimePeriodToQuery;
+        $addTimePeriodToQuery = $this->period_condition();
         $query_course_fa_la = "
             SELECT 
                 MIN(timecreated) AS first_access,
@@ -363,7 +383,7 @@ class LearnerModel{
         if($component != ""){
             $component = " AND component='". $component . "'";
         }
-        $addTimePeriodToQuery = self::$addTimePeriodToQuery;
+        $addTimePeriodToQuery = $this->period_condition();
         $query_course_records = "
             SELECT
                 id,
@@ -392,7 +412,7 @@ class LearnerModel{
         if($component != ""){
             $component = " AND component='". $component . "'";
         }
-        $addTimePeriodToQuery = self::$addTimePeriodToQuery;
+        $addTimePeriodToQuery = $this->period_condition();
         $query_course_records = "
             SELECT
                 contextinstanceid,
@@ -404,15 +424,15 @@ class LearnerModel{
                 component <> 'core' AND
                 timecreated > 1000 $addTimePeriodToQuery $component
             ORDER BY timecreated DESC
-            LIMIT 1
         ";
         $res = $GLOBALS["DB"]->get_record_sql($query_course_records, array(
             'course_id' => self::$course_id, 
             'user_id' => self::$user_id
-        ));
+        ), IGNORE_MULTIPLE);
 
         $url = '';
-        if($res){
+        // Only activity modules have a view page.
+        if($res && str_starts_with($res->component, 'mod_') && $res->contextinstanceid){
             $url = new moodle_url('/mod/'. explode('_', $res->component)[1] .'/view.php', array('id' => $res->contextinstanceid));
         }
         return (string) $url;
@@ -424,53 +444,45 @@ class LearnerModel{
     function get_activity_stats($recordsCourseAccess){
         $number_of_sessions = 0;
         $time_spent = 0;
-        $active_days = 0;
-        $activity_span = 0;
+        $days = [];
         $activity_sequence_last_7_days = [];
+        $sessions = [];   // length of each session in seconds
         $last_record_time = 0;
-        $last_day = 0;
-        
+        $first_time = 0;
+        $weekago = LearnerModelUtils::get_date_7days_ago();
+
         foreach ($recordsCourseAccess as $singleRecord) {
             // there are events in the DB which dont have a proper timestamp, usually somewhere below 1000 (those are system logs, not relevant to user data)
-            if ($singleRecord->timecreated < 1000){
+            $time = (int)$singleRecord->timecreated;
+            if ($time < 1000){
                 continue;
-            } 
-            if ((int)Date("z", $singleRecord->timecreated) != (int)$last_day){
-                $active_days++;
             }
-            if ($singleRecord->timecreated > LearnerModelUtils::get_date_7days_ago() && $singleRecord->component != "core"){
+            $first_time = $first_time ?: $time;
+            $days[Date("Y-m-d", $time)] = true;
+            if ($time > $weekago && $singleRecord->component != "core"){
                 $activity_sequence_last_7_days[] = $singleRecord->component . ":" . $singleRecord->contextid;
             }
             // time difference between 2 events is larger than $session_timeout ? must be a new session
-            if (($last_record_time + $this->session_timeout) < $singleRecord->timecreated) {
+            if ($last_record_time === 0 || ($last_record_time + $this->session_timeout) < $time) {
                 $number_of_sessions++;
-                #$time_spent += $singleRecord->timecreated - $last_record_time;
-                #$last_record_time = $singleRecord->timecreated;
+                $sessions[] = 0;
             } else {
-                /**
-                 * 2 events are propably in the same session, so we count the time between them and assume this as user engagement time with course
-                 * however, we cant track the time if user triggers a singular event and then doesnt trigger another event within the session_timeout
-                 * TODO: check logstore_standard_log with courseid = 0 (thats where loggedin and loggedout events of a user are 
-                 * logged) and add that to the calculation
-                 */
-                $time_spent += $singleRecord->timecreated - $last_record_time;
+                // 2 events in the same session: the time between them counts as time spent. The time after
+                // the last event of a session is unknown and not counted.
+                $time_spent += $time - $last_record_time;
+                $sessions[count($sessions) - 1] += $time - $last_record_time;
             }
-            $last_record_time = $singleRecord->timecreated;
-            $last_day = Date("z", $last_record_time);
+            $last_record_time = $time;
         }
-        $recordsCourseAccess_arr = array_values(json_decode(json_encode($recordsCourseAccess), true));
-        if(count($recordsCourseAccess_arr)>0){
-            $first_day =  Date("z", $recordsCourseAccess_arr[0]['timecreated']);
-            $last_day =  Date("z", end($recordsCourseAccess_arr)['timecreated']);
-        } else{
-            $first_day =  0;
-            $last_day =  0;
-        }
-        
-        # consider German winter semester (October - April) and summer semester (April - September)
-        $activity_span = $first_day < $last_day ? $last_day - $first_day : (365 - $first_day) + $last_day; 
 
-        return [$number_of_sessions, $time_spent, $active_days, $activity_span, $activity_sequence_last_7_days];
+        // Whole days between the first and the last event (0 if on the same day).
+        $activity_span = $first_time ? (int)(new DateTime(Date("Y-m-d", $first_time)))->diff(
+            new DateTime(Date("Y-m-d", $last_record_time)))->format("%a") : 0;
+        $mean = $sessions ? array_sum($sessions) / count($sessions) : null;
+        $sd = $sessions ? sqrt(array_sum(array_map(fn($x) => ($x - $mean) ** 2, $sessions)) / count($sessions)) : null;
+
+        return [$number_of_sessions, $time_spent, count($days), $activity_span, $activity_sequence_last_7_days,
+            $mean === null ? null : round($mean), $sd === null ? null : round($sd)];
     }
 
     // Collect debug messages and store them in the array $debug_messages to become a part of the output

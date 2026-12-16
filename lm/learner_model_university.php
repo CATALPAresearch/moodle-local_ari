@@ -29,18 +29,18 @@ class LearnerModelUniversityData extends LearnerModel{
         ];
 
         // aggregated enrollment information
-        $query="
+        // enrollment_repeated is a number (> 0: the course is taken again). Only this person's enrolments count.
+        $query = "
             SELECT
-                COUNT(e.id) as total_enrollments,
-                COUNT(DISTINCT e.enrolled_course_id) as total_unique_courses,
-                (SELECT COUNT(ee.id) FROM {ari_user_enrollments} ee JOIN {user} uu ON uu.id=:user_id2 WHERE uu.id=:user_id3 AND ee.enrollment_repeated <> 'no' ) as repeated_courses
-            FROM {ari_user_enrollments} e 
-            JOIN {user} u ON u.username=e.username 
-            WHERE 
-                u.id=:user_id
+                COUNT(e.id) AS total_enrollments,
+                COUNT(DISTINCT e.enrolled_course_id) AS total_unique_courses,
+                COALESCE(SUM(CASE WHEN e.enrollment_repeated > 0 THEN 1 ELSE 0 END), 0) AS repeated_courses
+            FROM {ari_user_enrollments} e
+            JOIN {user} u ON u.username = e.username
+            WHERE
+                u.id = :user_id
             ";
-        $res = $GLOBALS["DB"]->get_record_sql($query, array('user_id'=>parent::$user_id, 'user_id2'=>parent::$user_id, 'user_id3'=>parent::$user_id));
-        // echo '<pre>'.print_r($res, true).'</pre>';
+        $res = $GLOBALS["DB"]->get_record_sql($query, array('user_id' => parent::$user_id));
         $arr['total_enrollments'] = (int)$res->total_enrollments;
         $arr['total_unique_enrollments'] = (int)$res->total_unique_courses;
         $arr['repeated_courses'] = (int)$res->repeated_courses;

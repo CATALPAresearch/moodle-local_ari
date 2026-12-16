@@ -61,12 +61,6 @@ $activity_array = array(
         "reattempt_delay" => $blank,
         "scores" => $blank
     ),
-    "safran_activity" => array(
-        "first_access" => $blank,
-        "last_access" => $blank,
-        "sessions" => $blank,
-        "time_spent" => $blank,
-    ),
     "longpage_activity" => array(
         "first_access" => $blank,
         "last_access" => $blank,
@@ -95,33 +89,20 @@ $activity_array = array(
     )
 );
 
-$periodArray = [
-    new DateTimeImmutable("2018-03-01"),
-    new DateTimeImmutable("2018-09-01"),
-    new DateTimeImmutable("2019-03-01"),
-    new DateTimeImmutable("2019-09-01"),
-    new DateTimeImmutable("2020-03-01"),
-    new DateTimeImmutable("2020-09-01"),
-    new DateTimeImmutable("2021-03-01"),
-    new DateTimeImmutable("2021-09-01"),
-    new DateTimeImmutable("2022-03-01"),
-    new DateTimeImmutable("2022-09-01"),
-    new DateTimeImmutable("2023-03-01"),
-    new DateTimeImmutable("2023-09-01"),
-    new DateTimeImmutable("2024-03-01")
-];
-
 $addTimePeriodToQuery = "";
 $addTimePeriodToQuerySafran = "";
+$semesterBounds = null;
 
-function timePeriodToSemesterInterval($startDate, $periodArray, $timeCreatedPrefix = "") {
-    $from = $periodArray[$startDate];
-    $fromInU = $from->format("U");
-    $to = $periodArray[$startDate + 1]->sub(new DateInterval('P1D'));
-    $toInU = $to->format("U");
-    
-    return " AND " . $timeCreatedPrefix . "timecreated > " . $fromInU . 
-           " AND " . $timeCreatedPrefix . "timecreated < " . $toInU;
+if ($timePeriod !== "none") {
+    $semesterBounds = local_ari_semester_bounds($timePeriod);
+    if ($semesterBounds === null) {
+        throw new moodle_exception('error', '', '', 'Invalid semester period: ' . $timePeriod);
+    }
+}
+
+function timePeriodToSemesterInterval($bounds, $timeCreatedPrefix = "") {
+    return " AND " . $timeCreatedPrefix . "timecreated >= " . $bounds['from']->getTimestamp() .
+           " AND " . $timeCreatedPrefix . "timecreated < " . $bounds['to']->getTimestamp();
 }
 
 function timeUtoHMS($timeInU) {
@@ -131,9 +112,9 @@ function timeUtoHMS($timeInU) {
     return $hours . " h " . $minutes . " m " . $seconds . " s";
 }
 
-if ($timePeriod !== "none") {
-    $addTimePeriodToQuery = timePeriodToSemesterInterval($timePeriod, $periodArray);
-    $addTimePeriodToQuerySafran = timePeriodToSemesterInterval($timePeriod, $periodArray, "sqa.");
+if ($semesterBounds !== null) {
+    $addTimePeriodToQuery = timePeriodToSemesterInterval($semesterBounds);
+    $addTimePeriodToQuerySafran = timePeriodToSemesterInterval($semesterBounds, "sqa.");
 }
 
 // Define all queries (keeping original queries exactly as they were)
@@ -182,43 +163,57 @@ WHERE
     $addTimePeriodToQuery
 ORDER BY timecreated ASC";
 
+// Period filters on the time of the action itself, not on a column of the activity.
+$periodOn = fn($column) => $semesterBounds === null ? "" :
+    " AND $column >= " . $semesterBounds['from']->getTimestamp() . " AND $column < " . $semesterBounds['to']->getTimestamp();
+
+// Latest submitted submission per assignment, with the grade of that attempt (if graded).
 $query_submissions = "
-SELECT 
+SELECT
+    s.id,
+    assign.name,
     ag.grade AS scores
 FROM {assign} AS assign
-JOIN {assign_grades} AS ag
-    ON ag.assignment = assign.id
-WHERE 
-    course = ? AND
-    userid = ?
-    $addTimePeriodToQuery
-ORDER BY timecreated ASC";
+JOIN {assign_submission} AS s
+    ON s.assignment = assign.id AND s.userid = ? AND s.status = 'submitted' AND s.latest = 1
+LEFT JOIN {assign_grades} AS ag
+    ON ag.assignment = assign.id AND ag.userid = s.userid AND ag.attemptnumber = s.attemptnumber AND ag.grade >= 0
+WHERE
+    assign.course = ?" . $periodOn('s.timemodified') . "
+ORDER BY s.timemodified ASC";
 
+// Finished attempts per quiz (previews excluded).
 $query_quiz_attempts = "
 SELECT
-    AVG(qua.timefinish - qua.timestart) AS avgTime,
-    MAX(qua.attempt) AS attempts,
+    qu.id,
+    AVG(qua.timefinish - qua.timestart) AS avgtime,
+    COUNT(qua.id) AS attempts,
     qu.name
 FROM {quiz} AS qu
 JOIN {quiz_attempts} AS qua
     ON qu.id = qua.quiz
-WHERE 
+WHERE
     qu.course = ? AND
     qua.userid = ? AND
-    qua.state = 'finished'
-    $addTimePeriodToQuery
-GROUP BY qu.name";
+    qua.state = 'finished' AND
+    qua.preview = 0" . $periodOn('qua.timefinish') . "
+GROUP BY qu.id, qu.name
+ORDER BY qu.id";
 
+// Best grade per quiz (scaled to the quiz's maximum grade).
 $query_quiz_scores = "
 SELECT
+    qu.id,
     qu.name,
+    qu.grade AS maxgrade,
     qug.grade
 FROM {quiz} AS qu
 JOIN {quiz_grades} AS qug
-    ON qu.id=qug.quiz
-WHERE  
+    ON qu.id = qug.quiz
+WHERE
     qu.course = ? AND
-    qug.userid = ?";
+    qug.userid = ?" . $periodOn('qug.timemodified') . "
+ORDER BY qu.id";
 
 $query_course_modules_completion = "
 SELECT
@@ -306,16 +301,21 @@ FROM
 WHERE
     course = ?";
 
+// Read sections per longpage: each page is cut into ten sections by position; a section counts as
+// read when the reading tracker labelled an element in it read, study or regression (as the
+// learner model key longpage.text_read_share). mod_longpage stores no section count with the
+// reading positions, so the distinct positions cannot be turned into a share.
 $query_longpage_reading_progress = "
 SELECT
-    COUNT(DISTINCT section) AS count,
-    sectioncount,
-    longpageid
-FROM {longpage_reading_progress}
-WHERE course = ? AND
-    userid = ?
-GROUP BY
-    longpageid, sectioncount";
+    e.longpageid,
+    COUNT(DISTINCT LEAST(9, GREATEST(0, FLOOR(10 * e.scrolltop)))) AS count
+FROM {longpage_reading_behavior_events} e
+JOIN {longpage} l ON l.id = e.longpageid
+WHERE l.course = ? AND
+    e.userid = ? AND
+    e.scrolltop IS NOT NULL AND
+    e.datapointlabel IN ('read', 'study', 'regression')" . $periodOn('e.timecreated') . "
+GROUP BY e.longpageid";
 
 $query_course_sections = "
 SELECT 
@@ -361,13 +361,15 @@ foreach ($activity_array as $activityName => $activityArr) {
 
 // Fetch uncommon records
 try {
-    $records_subs = $DB->get_records_sql($query_submissions, array($course_id, $user_id));
+    $records_subs = $DB->get_records_sql($query_submissions, array($user_id, $course_id));
     $records_course_sections = $DB->get_records_sql($query_course_sections, array($course_id));
     $records_course_modules_completion = $DB->get_records_sql($query_course_modules_completion, array($course_id, $user_id));
     $records_quiz_scores = $DB->get_records_sql($query_quiz_scores, array($course_id, $user_id));
     $records_quiz_attempts = $DB->get_records_sql($query_quiz_attempts, array($course_id, $user_id));
     
-    if ($dbman->table_exists("safran_q_attempt")) {
+    // Safran is disabled for now (2026-12-16); set $safranenabled = true to show it again.
+    $safranenabled = false;
+    if ($safranenabled && $dbman->table_exists("safran_q_attempt")) {
         $records_safran_fa_la = $DB->get_record_sql($query_safran_fa_la, array((int)$user_id, (int)$course_id));
         $records_safran_access = $DB->get_records_sql($query_safran_access, array((int)$user_id, (int)$course_id));
     }
@@ -391,7 +393,7 @@ echo "<div>ElapsedTime(DBfetch): " . number_format($elapsedTime, 6) . " seconds<
 if (count($records_subs) > 0) {
     $tmparr = array();
     foreach ($records_subs as $singleRecord) {
-        $tmparr[] = number_format($singleRecord->scores, 0);
+        $tmparr[] = $singleRecord->name . ": " . ($singleRecord->scores === null ? "not graded yet" : number_format($singleRecord->scores, 0));
     }
     $activity_array["assign_activity"]["submissions_per_instance"] = count($records_subs);
     $activity_array["assign_activity"]["scores"] = $tmparr;
@@ -450,13 +452,14 @@ if (count($records_course_sections) > 0) {
 if (count($records_quiz_scores) > 0) {
     $tmparr = array();
     foreach ($records_quiz_scores as $singleRecord) {
-        $tmparr[] = $singleRecord->name . ": " . number_format($singleRecord->grade, 2);
+        $tmparr[] = $singleRecord->name . ": " . number_format($singleRecord->grade, 2) . " / " . number_format($singleRecord->maxgrade, 2);
     }
     $activity_array["quiz_activity"]["scores"] = $tmparr;
 }
 
 // Process Safran data
 if (isset($records_safran_fa_la) && $records_safran_fa_la) {
+    $activity_array["safran_activity"] = [];
     $activity_array["safran_activity"]["first_access"] = date("d.m.y, H:i:s", $records_safran_fa_la->first_access);
     $activity_array["safran_activity"]["last_access"] = date("d.m.y, H:i:s", $records_safran_fa_la->last_access);
 }
@@ -494,8 +497,8 @@ if (count($records_format_ladtopics_fa_la_access) > 0) {
     $activity_array["format_ladtopics_activity"]["last_access"] = date("d.m.y, H:i:s", $tmparr[count($tmparr) - 1]);
 }
 
-// Process Longpage annotations
-if (isset($records_longpage_annotations) && count($records_longpage_annotations) > 0 && isset($records_longpage_instances)) {
+// Process Longpage annotations and reading progress (a student may read without annotating)
+if (isset($records_longpage_instances) && (!empty($records_longpage_annotations) || !empty($records_longpage_reading_progress))) {
     $tmparr = array();
     
     foreach ($records_longpage_instances as $singleRecord) {
@@ -519,8 +522,10 @@ if (isset($records_longpage_annotations) && count($records_longpage_annotations)
     
     if (isset($records_longpage_reading_progress)) {
         foreach ($records_longpage_reading_progress as $singleRecord) {
-            $tmparr[$singleRecord->longpageid]["count"] = $singleRecord->count;
-            $tmparr[$singleRecord->longpageid]["sectionCount"] = $singleRecord->sectioncount;
+            if (isset($tmparr[$singleRecord->longpageid])) {
+                $tmparr[$singleRecord->longpageid]["count"] = (int)$singleRecord->count;
+                $tmparr[$singleRecord->longpageid]["sectionCount"] = 10;
+            }
         }
     }
     
@@ -536,7 +541,7 @@ if (isset($records_longpage_annotations) && count($records_longpage_annotations)
         $countPublicComments[] = $singleRecord["name"] . ": " . $singleRecord["publicComments"];
         $countPrivateComments[] = $singleRecord["name"] . ": " . $singleRecord["privateComments"];
         if ($singleRecord["sectionCount"] != 0) {
-            $ratioReadText[] = $singleRecord["name"] . ": " . number_format($singleRecord["count"] / $singleRecord["sectionCount"], 2) . " %";
+            $ratioReadText[] = $singleRecord["name"] . ": " . number_format(100 * $singleRecord["count"] / $singleRecord["sectionCount"], 0) . " %";
         }
     }
     
@@ -567,10 +572,11 @@ $today = new DateTimeImmutable("now", new DateTimeZone('Europe/Berlin'));
 $sevenDaysAgo = $today->sub(new DateInterval('P7D'));
 $sevenDaysAgoInU = $sevenDaysAgo->format("U");
 $activitySequenceLast7Days = array();
+$activeDayset = array();
 
 foreach ($recordsCourseAccess as $singleRecord) {
     if ($singleRecord->timecreated < 1000) continue;
-    if ((int)date("z", $singleRecord->timecreated) != (int)$lastDay) $activeDays++;
+    $activeDayset[date("Y-m-d", $singleRecord->timecreated)] = true;
     if ($singleRecord->timecreated > $sevenDaysAgoInU && $singleRecord->component != "core") {
         $activitySequenceLast7Days[] = $singleRecord->component . ":" . $singleRecord->contextid;
     }
@@ -584,13 +590,12 @@ foreach ($recordsCourseAccess as $singleRecord) {
     $lastDay = date("z", $lastRecord);
 }
 
+$activeDays = count($activeDayset);
 $totalTimeSpent = timeUtoHMS($timeSpent);
 
-if ($timePeriod !== 'none') {
-    $from = $periodArray[$timePeriod];
-    $diff = $today->diff($from);
-    $semesterDays = (int)$diff->format("%a");
-    if ($semesterDays > 180) $semesterDays = 180;
+if ($semesterBounds !== null && $today > $semesterBounds['from']) {
+    $end = min($today, $semesterBounds['to']);
+    $semesterDays = max(1, (int)$semesterBounds['from']->diff($end)->format("%a"));
     $ratioActiveDays = $activeDays . " / " . $semesterDays . " = " . number_format($activeDays / $semesterDays, 4);
 } else {
     $ratioActiveDays = "---";

@@ -26,55 +26,59 @@ class LearnerModelHypervideo extends LearnerModel {
 
     }
 
+    /**
+     * Playback per video from mod_hypervideo's log, for this person and period. The player logs a
+     * "playback" row per new 2-second interval (val = the interval), and play, pause, seeked, ended.
+     */
     function get_progress_per_section(){
-        $query = "SELECT DISTINCT 
-                    hl.hypervideo,
-                    h.name,
-                    -- h.id activity_id,
-                    -- m.name activity,
-                    -- hl.actions,
-                    -- hl.val,
-                    (SELECT SUM(val) * 2 FROM {hypervideo_log} WHERE actions='playback' AND hypervideo=hl.hypervideo) as total_playback_time,
-                    (SELECT SUM(val) * 2 / duration FROM {hypervideo_log} WHERE actions='playback' AND hypervideo=hl.hypervideo) as relative_playback_time,
-                    hl.duration as duration,
-                    (SELECT COUNT(id) FROM {hypervideo_log} WHERE actions='pause' AND hypervideo=hl.hypervideo) as total_pause_events,
-                    (SELECT COUNT(id) FROM {hypervideo_log} WHERE actions='pause' AND hypervideo=hl.hypervideo) as total_play_events,
-                    (SELECT COUNT(id) FROM {hypervideo_log} WHERE actions='seeked' AND hypervideo=hl.hypervideo) as total_seeked_events,
-                    (SELECT COUNT(id) FROM {hypervideo_log} WHERE actions='ended' AND hypervideo=hl.hypervideo) as total_ended_events,
-                    (SELECT MIN(o.occurances) FROM (
-                        SELECT val, COUNT(*) as occurances FROM {hypervideo_log} WHERE actions='playback' AND hypervideo=hl.hypervideo GROUP BY val 
-                        ) as o) as complete_playbacks,
-                    (MAX(hl.timemodified) - MIN(hl.timemodified)) / 1000 / 60 as time_spent,
-                    hl.timemodified as submission_time,
-                    cm.id module_id,
-                    cm.section,
-                    cs.name as section_title
-                FROM {hypervideo} h
-                JOIN {hypervideo_log} hl ON h.id = hl.hypervideo
-                RIGHT JOIN {course_modules} cm ON h.id = cm.instance
-                RIGHT JOIN {modules} m ON m.id = cm.module 
-                LEFT JOIN {course_sections} cs ON cm.section = cs.id
-                WHERE 
-                    h.course = :course_id AND
-                    hl.userid = :user_id AND 
-                    m.name = 'hypervideo' AND
-                    cm.visibleoncoursepage = 1 AND
-                    m.visible = 1 AND
-                    -- hl.actions = 'playback' AND
-                    hl.timemodified > :period_start * 1000 AND
-                    hl.timemodified < :period_end * 1000
-                GROUP BY hl.hypervideo
-                ORDER BY hl.timemodified
-            ;";
+        global $DB;
+        $interval = 2;
+        $videos = $DB->get_records_sql(
+            "SELECT h.id, h.name, cm.id module_id, cm.section, cs.name section_title
+               FROM {hypervideo} h
+               JOIN {course_modules} cm ON cm.instance = h.id AND cm.visible = 1 AND cm.deletioninprogress = 0
+               JOIN {modules} m ON m.id = cm.module AND m.name = 'hypervideo'
+               JOIN {course_sections} cs ON cs.id = cm.section
+              WHERE h.course = :course_id", ['course_id' => parent::$course_id]);
+        $rows = $DB->get_recordset_sql(
+            "SELECT id, hypervideo, " . $DB->sql_compare_text('actions', 32) . " AS action, " .
+                    $DB->sql_compare_text('val', 32) . " AS val, duration, timemodified
+               FROM {hypervideo_log}
+              WHERE course = :course_id AND userid = :user_id
+           ORDER BY timemodified", ['course_id' => parent::$course_id, 'user_id' => parent::$user_id]);
+        $per = [];
+        foreach ($rows as $r) {
+            if (!isset($videos[$r->hypervideo])) {
+                continue;
+            }
+            // The player sends milliseconds.
+            $t = (int)$r->timemodified;
+            $t = $t > 100000000000 ? intdiv($t, 1000) : $t;
+            if ($t < $this->time_period_start || $t >= $this->time_period_end) {
+                continue;
+            }
+            $v = &$per[$r->hypervideo];
+            $v ??= ["steps" => 0, "intervals" => [], "pause" => 0, "play" => 0, "seeked" => 0, "ended" => 0,
+                "duration" => 0, "first" => $t, "last" => $t];
+            $v["duration"] = max($v["duration"], (int)$r->duration);
+            $v["last"] = $t;
+            switch ($r->action) {
+                case 'playback':
+                    $v["steps"]++;
+                    $v["intervals"][$r->val] = ($v["intervals"][$r->val] ?? 0) + 1;
+                    break;
+                case 'pause':
+                case 'play':
+                case 'seeked':
+                case 'ended':
+                    $v[$r->action]++;
+                    break;
+            }
+            unset($v);
+        }
+        $rows->close();
 
-        $res = $GLOBALS["DB"]->get_records_sql($query, array(
-            "course_id" => parent::$course_id, 
-            "user_id" => parent::$user_id,
-            "period_start" => $this->time_period_start,
-            "period_end" => $this->time_period_end,
-        ));
-
-        $arr = [
+        $blank = [
             "count_videos" => 0,
             "total_playback_time" => 0,
             "relative_playback_time" => 0,
@@ -86,59 +90,37 @@ class LearnerModelHypervideo extends LearnerModel {
             "complete_playbacks" => 0,
             "time_spent" => 0,
             "first_attempt" => 0,
-            "sections" => [],
         ];
-        $first_run = true;
-        foreach($res as $key => $item){
-            $arr["count_videos"]++;
-            $arr["total_playback_time"] += $item->total_playback_time;
-            $arr["relative_playback_time"] += $item->relative_playback_time;
-            $arr["duration"] += $item->duration;
-            $arr["total_pause_events"] += $item->total_pause_events;
-            $arr["total_play_events"] += $item->total_play_events;
-            $arr["total_seeked_events"] += $item->total_seeked_events;
-            $arr["total_ended_events"] += $item->total_ended_events;
-            $arr["complete_playbacks"] += $item->complete_playbacks;
-            $arr["time_spent"] += $item->time_spent;
-
-            if($arr["first_attempt"] == 0 ){
-                $arr["first_attempt"] = (int)$item->submission_time;
+        $arr = $blank + ["sections" => []];
+        foreach ($per as $id => $v) {
+            $video = $videos[$id];
+            $covered = count($v["intervals"]) * $interval;
+            $item = [
+                "count_videos" => 1,
+                "total_playback_time" => $v["steps"] * $interval,                        // seconds played, repeats included
+                "relative_playback_time" => $v["duration"] > 0 ? min(1, $covered / $v["duration"]) : 0,  // share played at least once
+                "duration" => $v["duration"],
+                "total_pause_events" => $v["pause"],
+                "total_play_events" => $v["play"],
+                "total_seeked_events" => $v["seeked"],
+                "total_ended_events" => $v["ended"],
+                // Times the whole video was played: the least played interval, once every interval was played.
+                "complete_playbacks" => $v["duration"] > 0 && $covered >= $v["duration"] ? min($v["intervals"]) : 0,
+                "time_spent" => round(($v["last"] - $v["first"]) / 60, 1),             // minutes from first to last event
+            ];
+            $key = "section-" . $video->section;
+            $arr["sections"][$key] ??= ["title" => $video->section_title] + $blank;
+            foreach ($item as $field => $value) {
+                $arr[$field] += $value;
+                $arr["sections"][$key][$field] += $value;
             }
-            if(isset($arr["sections"]["section-" . $item->section]) == false){
-                $arr["sections"]["section-" . $item->section] = [
-                    "title" => $item->section_title,
-                    "count_videos" => 0,
-                    "total_playback_time" => 0,
-                    "relative_playback_time" => 0,
-                    "duration" => 0,
-                    "total_pause_events" => 0,
-                    "total_play_events" => 0,
-                    "total_seeked_events" => 0,
-                    "total_ended_events" => 0,
-                    "complete_playbacks" => 0,
-                    "time_spent" => 0,
-                    "first_attempt" => 0,
-                ];
+            if ($arr["first_attempt"] == 0) {
+                $arr["first_attempt"] = $v["first"];
             }
-            
-            if($arr["sections"]["section-" . $item->section]["first_attempt"] == 0){
-                $arr["sections"]["section-" . $item->section]["first_attempt"] = (int)$item->submission_time;
+            if ($arr["sections"][$key]["first_attempt"] == 0) {
+                $arr["sections"][$key]["first_attempt"] = $v["first"];
             }
-            $arr["sections"]["section-" . $item->section]["count_videos"]++;
-            $arr["sections"]["section-" . $item->section]["total_playback_time"] += $item->total_playback_time;
-            $arr["sections"]["section-" . $item->section]["relative_playback_time"] += $item->relative_playback_time;
-            $arr["sections"]["section-" . $item->section]["duration"] += $item->duration;
-            $arr["sections"]["section-" . $item->section]["total_pause_events"] += $item->total_pause_events;
-            $arr["sections"]["section-" . $item->section]["total_play_events"] += $item->total_play_events;
-            $arr["sections"]["section-" . $item->section]["total_seeked_events"] += $item->total_seeked_events;
-            $arr["sections"]["section-" . $item->section]["total_ended_events"] += $item->total_ended_events;
-            $arr["sections"]["section-" . $item->section]["complete_playbacks"] += $item->complete_playbacks;
-            $arr["sections"]["section-" . $item->section]["time_spent"] += $item->time_spent;
-            
-        }        
-        //echo '<pre>'.print_r($arr, true).'</pre>';
-        //echo '<pre>'.print_r($res, true).'</pre>';
-
+        }
         return $arr;
     }
 }

@@ -1,0 +1,6 @@
+/* ARI navigation pills: white text on the active (filled) pill. */
+.ari-nav .nav-link.active,
+.ari-nav .nav-link.active:hover,
+.ari-nav .nav-link.active:focus {
+    color: #fff;
+}

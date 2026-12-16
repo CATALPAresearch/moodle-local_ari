@@ -33,7 +33,6 @@ class LearnerModelQuestionnaire extends LearnerModel{
             $cast_text = "CHAR(1000)";
             $cast_short = "CHAR(50)";
         }
-        error_log($dbfamily);
         
         $query = "SELECT
                 {$concat_start}s.id{$concat_middle}q.id{$concat_middle}resp_results.id{$concat_end} AS uid,
@@ -130,7 +129,6 @@ class LearnerModelQuestionnaire extends LearnerModel{
         foreach($data as $item) {
             $item = (array)$item;
             $item_result = $item;
-            error_log(2222);
             $q_key = 'questionnaire-'.$item['questionnaire_id'];
             $quest_key = 'question-'.$item['question_id'];
             

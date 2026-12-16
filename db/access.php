@@ -24,6 +24,18 @@
 defined('MOODLE_INTERNAL') || die();
 
 $capabilities = [
+    // Read the learner model of other users in a course (ws/learner_model.php). Everyone may
+    // read their own.
+    'local/ari:readlearnermodel' => [
+        'captype' => 'read',
+        'contextlevel' => CONTEXT_COURSE,
+        'riskbitmask' => RISK_PERSONAL,
+        'archetypes' => [
+            'teacher' => CAP_ALLOW,
+            'editingteacher' => CAP_ALLOW,
+            'manager' => CAP_ALLOW,
+        ],
+    ],
     // Author adaptation rules and view their execution stats for one course.
     // Site-wide access for analytics staff is still covered separately by the
     // core moodle/analytics:managemodels capability.

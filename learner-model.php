@@ -20,6 +20,14 @@ require_capability('moodle/analytics:managemodels', $context);
 // Set up page
 $PAGE->set_url(new moodle_url('/local/ari/learner-model.php'));
 $PAGE->set_context($context);
+
+// Publishes the learner model card to AgentFlow, where flow authors choose keys (mod_openchat).
+$canpublish = class_exists(\mod_openchat\local\agentflow::class);
+if ($canpublish && optional_param('publishcard', 0, PARAM_BOOL) && confirm_sesskey()) {
+    $ok = \mod_openchat\local\agentflow::publish_learner_model_manifest();
+    redirect($PAGE->url, get_string($ok ? 'lmcard_published' : 'lmcard_notpublished', 'local_ari'), null,
+        $ok ? \core\output\notification::NOTIFY_SUCCESS : \core\output\notification::NOTIFY_ERROR);
+}
 $PAGE->set_pagelayout('standard');
 $PAGE->set_title(get_string('pluginname', 'local_ari') . ': ' . get_string('learnermodelinspector', 'local_ari'));
 $PAGE->set_heading('Adaptation Rule Interface');
@@ -27,7 +35,7 @@ $PAGE->set_heading('Adaptation Rule Interface');
 echo $OUTPUT->header();
 
 // Navigation tabs
-echo html_writer::start_tag('ul', ['class' => 'nav nav-pills mt-1 mb-3']);
+echo html_writer::start_tag('ul', ['class' => 'nav nav-pills ari-nav mt-1 mb-3']);
 
 $tabs = [
     ['url' => 'index.php', 'label' => 'Adaptation Rule Dashboard', 'active' => false],
@@ -86,7 +94,49 @@ echo html_writer::tag('style', "
     #mainContent {
         margin-top: 20px;
     }
+    .lm-card {
+        margin-bottom: 20px;
+    }
+    .lm-card summary {
+        font-weight: bold;
+        cursor: pointer;
+        margin-bottom: 10px;
+    }
+    .lm-card-table td {
+        vertical-align: top;
+        font-size: 0.9em;
+    }
 ");
+
+// The learner model card: what chats and agents can receive, key by key.
+$manifest = \local_ari\learner_model\registry::manifest();
+echo html_writer::start_tag('details', ['class' => 'lm-card']);
+echo html_writer::tag('summary', get_string('lmcard_summary', 'local_ari', s($manifest['version'])));
+foreach (['purpose' => 'lmcard_purpose', 'intended_use' => 'lmcard_intendeduse',
+        'limitations' => 'lmcard_limitations'] as $field => $label) {
+    echo html_writer::tag('p', html_writer::tag('strong', get_string($label, 'local_ari') . ': ') . s($manifest[$field]));
+}
+$table = new html_table();
+$table->attributes['class'] = 'generaltable learner-model-table lm-card-table';
+$table->head = array_map(fn($k) => get_string($k, 'local_ari'), ['lmcard_key', 'lmcard_type', 'lmcard_description',
+    'lmcard_calculation', 'lmcard_range', 'lmcard_caveats', 'lmcard_source']);
+foreach ($manifest['keys'] as $k) {
+    $table->data[] = [
+        html_writer::tag('code', s($k['key'])),
+        s($k['type'] . ' · ' . $k['unit']),
+        s($k['description_en']) . html_writer::empty_tag('br') . html_writer::tag('em', s($k['description_de'])),
+        s($k['calculation']),
+        s($k['range']),
+        s($k['caveats']),
+        s($k['source']),
+    ];
+}
+echo html_writer::table($table);
+if ($canpublish) {
+    echo $OUTPUT->single_button(new moodle_url($PAGE->url, ['publishcard' => 1]),
+        get_string('lmcard_publish', 'local_ari'), 'post');
+}
+echo html_writer::end_tag('details');
 
 // Get courses from database
 $courses = $DB->get_records_sql("
@@ -96,11 +146,8 @@ $courses = $DB->get_records_sql("
     ORDER BY fullname ASC
 ");
 
-// Time periods
-$periods = [
-    'SS18', 'WS18', 'SS19', 'WS19', 'SS20', 'WS20',
-    'SS21', 'WS21', 'SS22', 'WS22', 'SS23', 'WS23'
-];
+// Time periods: upcoming semester first, then current, then older ones.
+$periods = local_ari_semester_options();
 
 // Build the interface
 echo html_writer::start_div('learner-model-container');
@@ -128,8 +175,9 @@ echo html_writer::start_div('filter-section');
 echo html_writer::tag('label', get_string('filterbyperiod', 'local_ari'), ['for' => 'periodSelect']);
 echo html_writer::start_tag('select', ['id' => 'periodSelect', 'class' => 'form-select']);
 echo html_writer::tag('option', get_string('nofilter', 'local_ari'), ['value' => 'none']);
-foreach ($periods as $key => $period) {
-    echo html_writer::tag('option', $period, ['value' => $key]);
+foreach ($periods as $code => $role) {
+    $label = $role ? $code . ' (' . get_string('semester' . $role, 'local_ari') . ')' : $code;
+    echo html_writer::tag('option', $label, ['value' => $code]);
 }
 echo html_writer::end_tag('select');
 echo html_writer::end_div();

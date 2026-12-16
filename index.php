@@ -21,7 +21,7 @@ $PAGE->requires->js_call_amd('local_ari/app-lazy', 'initAdaptationDashboard');
 
 
 echo '
-<ul class="nav nav-pills mt-1 mb-3">
+<ul class="nav nav-pills ari-nav mt-1 mb-3">
   <li class="nav-item">
     <a class="nav-link active" aria-current="page" href="index.php">Adaptation Rule Dashboard</a>
   </li>

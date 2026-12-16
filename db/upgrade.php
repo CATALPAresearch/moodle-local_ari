@@ -97,5 +97,11 @@ function xmldb_local_ari_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026081902, 'local', 'ari');
     }
 
+    // On every upgrade: the learner model card may have changed with the code, so AgentFlow's copy
+    // (where flow authors choose keys) is replaced. Does nothing without mod_openchat or AgentFlow.
+    if (class_exists(\mod_openchat\local\agentflow::class)) {
+        \mod_openchat\local\agentflow::publish_learner_model_manifest();
+    }
+
     return true;
 }

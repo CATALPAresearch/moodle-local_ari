@@ -32,17 +32,17 @@ class LearnerModelSafran extends LearnerModel {
         cs.name as section_title,
         question.question_title,
         
-        (SELECT SUM(sa.achived_points_percentage) FROM {safran_q_attempt} sa WHERE sa.status='request_feedback' AND sa.questionid = question.id) as rel_scores,
-        (SELECT count(sa.id) FROM {safran_q_attempt} sa WHERE sa.status='open_task_from_list' AND sa.questionid = question.id) as views,
-        (SELECT count(sa.id) FROM {safran_q_attempt} sa WHERE sa.status='repeat_same_task' AND sa.questionid = question.id) as repeat_same,
-        (SELECT count(sa.id) FROM {safran_q_attempt} sa WHERE sa.status='request_feedback' AND sa.questionid = question.id) as attempts,
+        (SELECT SUM(sa.achived_points_percentage) FROM {safran_q_attempt} sa WHERE sa.status='request_feedback' AND sa.questionid = question.id AND sa.userid = qa.userid) as rel_scores,
+        (SELECT count(sa.id) FROM {safran_q_attempt} sa WHERE sa.status='open_task_from_list' AND sa.questionid = question.id AND sa.userid = qa.userid) as views,
+        (SELECT count(sa.id) FROM {safran_q_attempt} sa WHERE sa.status='repeat_same_task' AND sa.questionid = question.id AND sa.userid = qa.userid) as repeat_same,
+        (SELECT count(sa.id) FROM {safran_q_attempt} sa WHERE sa.status='request_feedback' AND sa.questionid = question.id AND sa.userid = qa.userid) as attempts,
 
-        (SELECT count(sa.id) FROM {safran_q_attempt} sa WHERE sa.status='request_feedback' AND sa.questionid = question.id) as max_score,
-        (SELECT SUM(sa.achived_points_percentage) FROM {safran_q_attempt} sa WHERE sa.status='request_feedback' AND sa.questionid = question.id) as achieved_scores,
+        (SELECT count(sa.id) FROM {safran_q_attempt} sa WHERE sa.status='request_feedback' AND sa.questionid = question.id AND sa.userid = qa.userid) as max_score,
+        (SELECT SUM(sa.achived_points_percentage) FROM {safran_q_attempt} sa WHERE sa.status='request_feedback' AND sa.questionid = question.id AND sa.userid = qa.userid) as achieved_scores,
         
         -- (SELECT count(cmm.id) from mthreeeleven_course_modules cmm JOIN mthreeeleven_modules m ON m.id = cmm.module WHERE m.name = 'safran' AND cmm.course=cm.course AND cmm.section = cm.section AND cmm.visible = 1 AND cm.visible = 1) number_of_quizes,
         (SELECT COUNT(id) FROM  {safran_question} WHERE safranid=safran.id) AS number_of_tasks,
-        (SELECT sa.timecreated FROM {safran_q_attempt} sa WHERE sa.questionid = question.id ORDER BY sa.timecreated LIMIT 1) AS first_attempt, 
+        (SELECT sa.timecreated FROM {safran_q_attempt} sa WHERE sa.questionid = question.id AND sa.userid = qa.userid ORDER BY sa.timecreated LIMIT 1) AS first_attempt, 
         question.id
         
         FROM {safran} safran
@@ -62,7 +62,7 @@ class LearnerModelSafran extends LearnerModel {
             cs.visible = 1 AND
             qa.timecreated > :period_start AND
             qa.timecreated < :period_end
-        GROUP BY cm.id, question.id, cs.name, safran.id -- xxx test this!
+        GROUP BY cm.id, question.id, cs.name, safran.id, qa.userid
         -- ORDER BY qa.timecreated
         ";
 
@@ -162,16 +162,16 @@ cs.name as section_title,
 question.question_title,
 
 (SELECT SUM(sa.achived_points_percentage) FROM mthreeeleven_safran_q_attempt sa WHERE sa.status='request_feedback') as rel_scores,
-(SELECT count(sa.id) FROM mthreeeleven_safran_q_attempt sa WHERE sa.status='open_task_from_list' AND sa.questionid = question.id) as views,
-(SELECT count(sa.id) FROM mthreeeleven_safran_q_attempt sa WHERE sa.status='repeat_same_task' AND sa.questionid = question.id) as repeat_same,
-(SELECT count(sa.id) FROM mthreeeleven_safran_q_attempt sa WHERE sa.status='request_feedback' AND sa.questionid = question.id) as attempts,
+(SELECT count(sa.id) FROM mthreeeleven_safran_q_attempt sa WHERE sa.status='open_task_from_list' AND sa.questionid = question.id AND sa.userid = qa.userid) as views,
+(SELECT count(sa.id) FROM mthreeeleven_safran_q_attempt sa WHERE sa.status='repeat_same_task' AND sa.questionid = question.id AND sa.userid = qa.userid) as repeat_same,
+(SELECT count(sa.id) FROM mthreeeleven_safran_q_attempt sa WHERE sa.status='request_feedback' AND sa.questionid = question.id AND sa.userid = qa.userid) as attempts,
 
-(SELECT count(sa.id) FROM mthreeeleven_safran_q_attempt sa WHERE sa.status='request_feedback' AND sa.questionid = question.id) as max_score,
+(SELECT count(sa.id) FROM mthreeeleven_safran_q_attempt sa WHERE sa.status='request_feedback' AND sa.questionid = question.id AND sa.userid = qa.userid) as max_score,
 (SELECT SUM(sa.achived_points_percentage) FROM mthreeeleven_safran_q_attempt sa WHERE sa.status='request_feedback') as achieved_score,
 
 -- (SELECT count(cmm.id) from mthreeeleven_course_modules cmm JOIN mthreeeleven_modules m ON m.id = cmm.module WHERE m.name = 'safran' AND cmm.course=cm.course AND cmm.section = cm.section AND cmm.visible = 1 AND cm.visible = 1) number_of_quizes,
 (SELECT COUNT(id) FROM  mthreeeleven_safran_question WHERE safranid=safran.id) AS number_of_quizes,
-(SELECT sa.timecreated FROM mthreeeleven_safran_q_attempt sa WHERE sa.questionid = question.id ORDER BY sa.timecreated LIMIT 1) AS first_attempt, 
+(SELECT sa.timecreated FROM mthreeeleven_safran_q_attempt sa WHERE sa.questionid = question.id AND sa.userid = qa.userid ORDER BY sa.timecreated LIMIT 1) AS first_attempt, 
 question.id
 
 FROM mthreeeleven_safran safran
